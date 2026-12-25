@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: media:; media-src media:; connect-src media:">
+<title>NView</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="drop" hidden><div>Thả ảnh, video hoặc thư mục để mở</div></div>
+
+<main id="library" class="page">
+  <header class="bar">
+    <button class="brand" id="brand" title="Về trang đầu"><img class="mark" src="icon.svg" alt="">NView</button>
+    <div class="drag"></div>
+    <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
+    <button class="btn primary" id="upBtn" data-icon="download" hidden>Cập nhật</button>
+    <button class="btn quiet" id="libLink" data-icon="link" title="Xem hoặc tải video theo link (Ctrl+L)">Mở link</button>
+    <button class="btn quiet" id="libMerge" data-icon="combine">Ghép video</button>
+    <button class="ib" id="theme" data-icon="moon" title="Đổi giao diện sáng/tối"></button>
+  </header>
+
+  <section id="home" class="home" hidden>
+    <h1>Mở ảnh và video của bạn</h1>
+    <p>Kéo thả tệp hoặc thư mục vào đây, hoặc chọn từ máy.</p>
+    <div class="row">
+      <button class="btn primary" id="homeFolder" data-icon="folder-open">Mở thư mục</button>
+      <button class="btn" id="homeFiles" data-icon="image">Mở tệp</button>
+      <button class="btn" id="homeLink" data-icon="link">Mở link</button>
+    </div>
+    <div id="recents"></div>
+    <p class="ver"><span id="ver"></span><button id="verCheck">Kiểm tra cập nhật</button></p>
+  </section>
+
+  <section id="browse" hidden>
+    <div class="tools">
+      <button class="ib" id="up" data-icon="corner-left-up" title="Lên thư mục cha"></button>
+      <div class="where"><h2 id="folderName"></h2><span id="count"></span></div>
+      <div class="drag"></div>
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Tìm theo tên" spellcheck="false"></label>
+      <div class="seg" id="filter" role="radiogroup" aria-label="Lọc">
+        <button data-v="all" class="on">Tất cả</button><button data-v="image">Ảnh</button><button data-v="video">Video</button>
+      </div>
+      <select id="sort" aria-label="Sắp xếp">
+        <option value="name">Theo tên</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="big">Lớn nhất</option>
+      </select>
+      <button class="ib" id="openFolder" data-icon="folder-open" title="Mở thư mục khác (Ctrl+O)"></button>
+      <button class="ib" id="openFiles" data-icon="file-plus" title="Mở tệp"></button>
+    </div>
+    <div id="scroll">
+      <div id="folders"></div>
+      <div id="grid"></div>
+      <div id="empty" hidden></div>
+    </div>
+    <div id="selbar" hidden>
+      <span id="selCount"></span>
+      <button class="btn" id="selMerge" data-icon="combine">Ghép video</button>
+      <button class="btn" id="selTrash" data-icon="trash-2">Xoá</button>
+      <button class="ib" id="selClear" data-icon="x" title="Bỏ chọn"></button>
+    </div>
+  </section>
+</main>
+
+<main id="viewer" class="page dark" hidden>
+  <div id="stage">
+    <img id="photo" alt="" draggable="false">
+    <video id="video" playsinline></video>
+    <div id="cue"></div>
+    <div id="spinner" hidden></div>
+    <div id="stageMsg" role="status" hidden></div>
+    <div id="fail" hidden><span data-icon="circle-alert"></span><p></p><button class="btn" id="failReveal" data-icon="external-link">Hiện trong thư mục</button></div>
+    <button class="nav prev" id="prev" data-icon="chevron-left" title="Trước"></button>
+    <button class="nav next" id="next" data-icon="chevron-right" title="Sau"></button>
+  </div>
+  <header class="bar over">
+    <button class="ib" id="back" data-icon="arrow-left" title="Về thư viện (Esc)"></button>
+    <div class="title"><b id="vName"></b><span id="vPos"></span></div>
+    <div class="drag"></div>
+    <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
+    <button class="btn quiet" id="dlBtn" data-icon="download" title="Tải video này về máy (D)" hidden>Tải về</button>
+    <button class="ib" id="webBtn" data-icon="globe" title="Mở trang gốc trong trình duyệt" hidden></button>
+    <button class="ib" id="infoBtn" data-icon="info" title="Thông tin (I)"></button>
+    <button class="ib" id="revealBtn" data-icon="external-link" title="Hiện trong thư mục"></button>
+    <button class="ib" id="trashBtn" data-icon="trash-2" title="Chuyển vào Thùng rác (Delete)"></button>
+  </header>
+  <aside id="info" hidden></aside>
+
+  <footer id="photoBar" class="dock">
+    <div class="pill">
+      <button class="ib" id="zOut" data-icon="zoom-out" title="Thu nhỏ (−)"></button>
+      <button class="zoom" id="zLabel" title="Vừa khung / 100% (0)">100%</button>
+      <button class="ib" id="zIn" data-icon="zoom-in" title="Phóng to (+)"></button>
+      <i></i>
+      <button class="ib" id="rotate" data-icon="rotate-cw" title="Xoay (R)"></button>
+      <button class="ib" id="flip" data-icon="flip-vertical-2" title="Lật ngang (H)"></button>
+      <button class="ib" id="copyImg" data-icon="copy" title="Sao chép ảnh (Ctrl+C)"></button>
+      <button class="ib" id="saveImg" data-icon="save" title="Lưu bản sao (Ctrl+S)"></button>
+      <i></i>
+      <button class="ib" id="slide" data-icon="presentation" title="Trình chiếu (F5)"></button>
+      <button class="ib" id="fsImg" data-icon="maximize" title="Toàn màn hình (F)"></button>
+    </div>
+  </footer>
+
+  <footer id="videoBar" class="dock" hidden>
+    <div class="seek"><input type="range" id="seek" min="0" max="1000" step="any" value="0" aria-label="Vị trí phát"><output id="seekTip" hidden></output></div>
+    <div class="ctl">
+      <button class="ib big" id="play" data-icon="play" title="Phát / dừng (Space)"></button>
+      <button class="ib" id="fBack" data-icon="step-back" title="Lùi một khung hình (,)"></button>
+      <button class="ib" id="fFwd" data-icon="step-forward" title="Tới một khung hình (.)"></button>
+      <button class="ib" id="mute" data-icon="volume-2" title="Tắt tiếng (M)"></button>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Âm lượng">
+      <span class="time" id="time">0:00</span>
+      <div class="drag"></div>
+      <button class="btn quiet" id="trimBtn" data-icon="scissors" title="Cắt video (T)">Cắt</button>
+      <button class="btn quiet" id="addMerge" data-icon="list-plus" title="Thêm video này vào danh sách ghép">Thêm vào ghép</button>
+      <button class="ib" id="snap" data-icon="camera" title="Lưu khung hình đang xem (S)"></button>
+      <button class="ib" id="loop" data-icon="repeat" title="Phát lặp (L)"></button>
+      <select id="subSel" title="Phụ đề (C)" aria-label="Phụ đề"></select>
+      <select id="speed" title="Tốc độ phát" aria-label="Tốc độ phát"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option><option>4</option></select>
+      <button class="ib" id="fsVid" data-icon="maximize" title="Toàn màn hình (F)"></button>
+    </div>
+  </footer>
+
+  <footer id="trimBar" class="dock" hidden>
+    <div id="track">
+      <div id="frames"></div>
+      <div class="shade l"></div><div class="shade r"></div>
+      <div id="range"><button id="hIn" aria-label="Điểm đầu"></button><button id="hOut" aria-label="Điểm cuối"></button></div>
+      <div id="head"></div>
+    </div>
+    <div class="ctl">
+      <button class="ib big" id="tPlay" data-icon="play" title="Phát đoạn đã chọn (Space)"></button>
+      <label class="tc">Đầu <input id="tIn" spellcheck="false"></label>
+      <button class="btn quiet" id="setIn" title="Lấy vị trí đang xem làm điểm đầu (I)">Đặt đầu</button>
+      <label class="tc">Cuối <input id="tOut" spellcheck="false"></label>
+      <button class="btn quiet" id="setOut" title="Lấy vị trí đang xem làm điểm cuối (O)">Đặt cuối</button>
+      <span class="time" id="tLen"></span>
+      <div class="drag"></div>
+      <div class="seg" id="tMode" role="radiogroup" aria-label="Kiểu cắt">
+        <button data-v="fast" class="on" title="Giữ nguyên chất lượng, xong gần như ngay. Điểm đầu có thể lệch một chút.">Nhanh</button><button data-v="exact" title="Đúng từng khung hình, cần thời gian xuất lại.">Chính xác</button>
+      </div>
+      <button class="btn quiet" id="tMerge" data-icon="list-plus">Thêm vào ghép</button>
+      <button class="btn primary" id="tSave" data-icon="scissors">Lưu đoạn cắt</button>
+      <button class="ib" id="tClose" data-icon="x" title="Thoát chế độ cắt (Esc)"></button>
+    </div>
+  </footer>
+</main>
+
+<main id="merge" class="page" hidden>
+  <header class="bar">
+    <button class="ib" id="mBack" data-icon="arrow-left" title="Quay lại (Esc)"></button>
+    <div class="title"><b>Ghép video</b></div>
+    <div class="drag"></div>
+    <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
+  </header>
+  <div class="mwrap">
+    <section>
+      <ol id="clips"></ol>
+      <button class="addclip" id="mAdd" data-icon="plus">Thêm video</button>
+    </section>
+    <aside>
+      <h2>Xuất video</h2>
+      <label>Khung hình
+        <select id="mSize">
+          <option value="">Theo video đầu tiên</option>
+          <option value="1920x1080">Ngang 1080p</option><option value="1280x720">Ngang 720p</option><option value="3840x2160">Ngang 4K</option>
+          <option value="1080x1920">Dọc 1080p</option><option value="1080x1080">Vuông 1080</option>
+        </select>
+      </label>
+      <dl><dt>Tổng thời lượng</dt><dd id="mTotal">0:00</dd></dl>
+      <p id="mHint"></p>
+      <button class="btn primary wide" id="mGo" data-icon="combine">Ghép và lưu</button>
+      <button class="btn quiet wide" id="mClear">Xoá danh sách</button>
+    </aside>
+  </div>
+</main>
+
+<section id="downloads" aria-label="Video đang tải" hidden></section>
+
+<dialog id="job"><h3 id="jTitle"></h3><progress id="jBar" max="1"></progress><p id="jText"></p><div class="row end" id="jBtns"></div></dialog>
+<dialog id="link"><form id="linkForm">
+  <h3>Mở video theo link</h3>
+  <input id="linkUrl" type="text" placeholder="Dán link YouTube, Facebook, TikTok..." spellcheck="false" autocomplete="off">
+  <label>Chất lượng khi tải
+    <select id="linkQ"><option value="1080">1080p</option><option value="best">Cao nhất có thể</option><option value="720">720p</option><option value="480">480p</option><option value="mp3">Chỉ lấy âm thanh (MP3)</option></select>
+  </label>
+  <p id="linkMsg" role="status"></p>
+  <div class="row end"><button class="btn quiet" type="button" id="linkClose">Đóng</button><button class="btn" type="button" id="linkSave" data-icon="download">Tải về</button><button class="btn primary" id="linkGo" data-icon="play">Xem</button></div>
+</form></dialog>
+<dialog id="upBox"><h3></h3><p></p><div class="row end"><button class="btn quiet" id="upLater">Để sau</button><button class="btn primary" id="upGo">Cập nhật</button></div></dialog>
+<dialog id="ask"><h3></h3><p></p><div class="row end"><button class="btn" value="no">Giữ lại</button><button class="btn danger" value="yes">Xoá</button></div></dialog>
+<div id="toast" role="status"></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

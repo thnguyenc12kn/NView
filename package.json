@@ -1,0 +1,179 @@
+{
+  "name": "nview",
+  "version": "1.2.0",
+  "description": "NView - xem ảnh và video",
+  "author": "NView",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "src/main/main.js",
+  "dependencies": {
+    "exifr": "^7.1.3",
+    "libheif-js": "^1.23.7"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-static": "^1.96.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/icons.js",
+    "dist": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "vn.nview.app",
+    "productName": "NView",
+    "executableName": "NView",
+    "asar": false,
+    "electronLanguages": [
+      "vi",
+      "en-US"
+    ],
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/libheif-js/libheif/**",
+      "!node_modules/exifr/src/**"
+    ],
+    "icon": "build/icon.png",
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg-win",
+        "to": "ffmpeg"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "NView",
+      "language": "1066",
+      "installerLanguages": [
+        "vi_VN",
+        "en_US"
+      ],
+      "artifactName": "NView-Setup-${version}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "jpg",
+          "jpeg",
+          "jpe",
+          "jfif",
+          "png",
+          "apng",
+          "gif",
+          "webp",
+          "avif",
+          "bmp",
+          "heic",
+          "heif",
+          "hif",
+          "cr2",
+          "cr3",
+          "crw",
+          "nef",
+          "nrw",
+          "arw",
+          "sr2",
+          "srf",
+          "dng",
+          "orf",
+          "rw2",
+          "raf",
+          "pef",
+          "srw",
+          "x3f",
+          "rwl",
+          "3fr",
+          "iiq",
+          "erf",
+          "kdc",
+          "dcr",
+          "mrw",
+          "mos",
+          "tif",
+          "tiff",
+          "psd",
+          "tga",
+          "dds",
+          "jxl",
+          "jp2",
+          "j2k",
+          "jpx",
+          "pcx",
+          "pbm",
+          "pgm",
+          "ppm",
+          "pnm",
+          "pam",
+          "pfm",
+          "exr",
+          "qoi",
+          "dpx",
+          "xbm",
+          "xpm",
+          "xwd",
+          "sgi",
+          "rgb",
+          "ras"
+        ],
+        "name": "NView.Image",
+        "description": "Ảnh",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "mp4",
+          "m4v",
+          "mov",
+          "qt",
+          "mkv",
+          "webm",
+          "avi",
+          "wmv",
+          "asf",
+          "flv",
+          "f4v",
+          "mpg",
+          "mpeg",
+          "mpe",
+          "m1v",
+          "m2v",
+          "mts",
+          "m2ts",
+          "m2t",
+          "vob",
+          "3gp",
+          "3g2",
+          "ogv",
+          "ogm",
+          "rm",
+          "rmvb",
+          "divx",
+          "xvid",
+          "dv",
+          "mxf",
+          "mjpeg",
+          "mjpg",
+          "y4m",
+          "wtv",
+          "amv",
+          "nut"
+        ],
+        "name": "NView.Video",
+        "description": "Video",
+        "role": "Viewer"
+      }
+    ]
+  }
+}
