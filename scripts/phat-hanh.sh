@@ -13,6 +13,18 @@ bom build/cai-dat.ps1 > "$W/NView/cai-dat.ps1"
 sed 's/$/\r/' build/CAI-DAT.bat > "$W/NView/CAI-DAT.bat"
 rm -f tai-ve/NView.zip
 (cd "$W" && zip -qr -9 -X "$OLDPWD/tai-ve/NView.zip" NView)
+# Bộ cài một tệp, dùng NSIS đi kèm electron-builder
+NSIS=$(dirname "$(dirname "$(find ~/.cache/electron-builder -path '*/linux/makensis' | head -1)")")
+VER=$(node -p "require('./package.json').version")
+setup() { NSISDIR=$NSIS "$NSIS/linux/makensis" -V2 -INPUTCHARSET UTF8 "-DSRC=$W/NView" "-DICON=$PWD/src/ui/icon.ico" "-DVER=$VER" "$@" build/setup.nsi; }
+setup "-DOUT=$PWD/tai-ve/NView-Setup.exe"
+# FULL=1: thêm bản đầy đủ vào dist/ (cần dist/win-unpacked từ: npx electron-builder --win dir --x64)
+if [ -n "$FULL" ]; then
+  cp -r dist/win-unpacked "$W/NView/day-du"
+  rm -rf "$W/NView/day-du/resources/app" "$W/NView/day-du/resources/elevate.exe"
+  node -p "require('electron/package.json').version" > "$W/NView/day-du/version"
+  setup -DFULL "-DOUT=$PWD/dist/NView-Setup-day-du.exe"
+fi
 rm -rf "$W"
 NOTES="$1" node -e "
 const fs=require('fs'),c=require('crypto');
