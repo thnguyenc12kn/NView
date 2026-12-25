@@ -4,10 +4,9 @@
 
 ## Tải và cài đặt
 
-Dành cho Windows 10/11 64-bit. Chọn một trong hai:
+Dành cho Windows 10/11 64-bit.
 
-- **[NView-Setup.exe](https://github.com/thnguyenc12kn/NView/raw/HEAD/tai-ve/NView-Setup.exe)** (khoảng 1 MB): tự tải thêm khoảng 240 MB khi cài, cần có mạng.
-- **[NView-Setup-day-du.exe](https://github.com/thnguyenc12kn/NView/releases/latest/download/NView-Setup-day-du.exe)**: bản đầy đủ, cài không cần mạng, hợp để lưu lại.
+**[Tải NView-Setup.exe](https://github.com/thnguyenc12kn/NView/raw/HEAD/tai-ve/NView-Setup.exe)** (khoảng 1 MB). Lần đầu cần có mạng, bộ cài tải thêm khoảng 240 MB.
 
 Bấm đúp vào tệp, đợi thanh tiến trình chạy xong là NView tự mở. Nếu Windows cảnh báo, bấm **More info**, rồi **Run anyway**: ứng dụng chưa có chữ ký số nên Windows hỏi lại.
 
@@ -49,7 +48,7 @@ Chạy từ mã nguồn:
 2. Tải FFmpeg 8.1 "win64-gpl-shared" từ [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), chép các tệp trong `bin` vào `vendor/ffmpeg-win`.
 3. `npm start`
 
-Phát hành: tăng `version` trong `package.json`, chạy `scripts/phat-hanh.sh "Nội dung thay đổi"`, rồi đẩy lên GitHub. Thêm `FULL=1` ở trước để tạo cả bản đầy đủ trong `dist/`, tệp này đăng ở mục Releases. Ứng dụng đọc `tai-ve/cap-nhat.json` để biết có bản mới.
+Phát hành: tăng `version` trong `package.json`, chạy `scripts/phat-hanh.sh "Nội dung thay đổi"`, rồi đẩy lên GitHub. Thêm `FULL=1` ở trước để tạo cả bản đầy đủ trong `dist/`, tệp này quá lớn để đưa vào kho. Ứng dụng đọc `tai-ve/cap-nhat.json` để biết có bản mới.
 
 - `src/main`: đọc tệp, FFmpeg, link, phụ đề, cập nhật
 - `src/ui`: giao diện

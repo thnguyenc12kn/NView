@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
   "electron": "45.8.2",
-  "sha256": "ae0e315471563e8a136ef73f8e37bf185f1b69138ce43ed3c311775806bbaff5",
+  "sha256": "f19a8f6ba72dfe6277f2703f5d67d9c3393647ca9ac20296c7f0ba135c694a27",
   "notes": "Tải video chạy ngầm, phụ đề, nhớ chỗ đang xem, tự cập nhật, gỡ cài đặt."
 }
