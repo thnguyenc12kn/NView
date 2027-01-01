@@ -221,10 +221,10 @@ const api = {
   openLink: (url) => links.open(url, linkStatus),
   // Trả về ngay sau khi chọn nơi lưu; việc tải chạy ngầm và báo qua kênh "download"
   saveLink: async (url, quality, title) => {
-    links.check(url);
+    links.prefetch(url);
     const mp3 = quality === 'mp3';
     const out = await askSave(app.getPath('downloads'), (title || 'Video tải về').slice(0, 120).trim(), mp3 ? 'mp3' : 'mp4', mp3 ? 'Âm thanh MP3' : 'Video MP4');
-    if (!out) return null;
+    if (!out) { links.dropPrefetch(); return null; }
     if ([...downloads.values()].some((d) => d.out.toLowerCase() === out.toLowerCase())) throw new Error('Đang tải một video vào đúng tên này. Hãy chọn tên khác.');
     const d = { id: ++downloadId, name: path.basename(out), out, state: 'run', note: 'Đang chuẩn bị', p: 0 };
     downloads.set(d.id, d);
@@ -245,11 +245,12 @@ const api = {
   // Trả về chất lượng người dùng chọn cho video đang mở trong khung YouTube
   tubeSave: async () => {
     const v = await tube.current();
+    if (v) links.prefetch(v.url);
     return v && new Promise((done) => {
     const pick = (label, quality) => ({ label, click: () => done({ ...v, quality }) });
     Menu.buildFromTemplate([pick('1080p', '1080'), pick('Cao nhất có thể', 'best'), pick('720p', '720'), pick('480p', '480'), { type: 'separator' }, pick('Chỉ lấy âm thanh (MP3)', 'mp3')])
       .popup({ window: win, callback: () => setTimeout(() => done(null), 200) });
-    });
+    }).then((r) => { if (!r) links.dropPrefetch(); return r; });
   },
   tubeBrowse: () => tube.openAccount(),
   cancelDownload: (id) => links.cancelDownload(id),

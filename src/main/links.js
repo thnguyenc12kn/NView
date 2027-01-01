@@ -16,11 +16,12 @@ const WIN = process.platform === 'win32';
 const YT = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
 const DENO = 'https://github.com/denoland/deno/releases/latest/download/';
 const ytName = WIN ? 'yt-dlp.exe' : 'yt-dlp_linux';
+const ytZip = WIN ? 'yt-dlp_win.zip' : 'yt-dlp_linux.zip';
 const denoZip = WIN ? 'deno-x86_64-pc-windows-msvc.zip' : 'deno-x86_64-unknown-linux-gnu.zip';
 
 let dir, get;
-const init = (o) => { dir = o.dir; get = o.fetch; };
-const yt = () => path.join(dir, ytName);
+const init = (o) => { dir = o.dir; get = o.fetch; tidyTools().catch(() => {}); };
+const yt = () => path.join(ytDir, ytName);
 const deno = () => path.join(dir, WIN ? 'deno.exe' : 'deno');
 const exists = (p) => fsp.access(p).then(() => true, () => false);
 
@@ -35,26 +36,55 @@ async function put(file, data) {
   await fsp.writeFile(tmp, data, { mode: 0o755 });
   try { await fsp.rename(tmp, file); } catch (e) { await fsp.rm(tmp, { force: true }); throw e; }
 }
+// Bản dạng thư mục khởi động nhanh hơn bản một tệp. Mỗi bản nằm ở thư mục riêng, có tệp "xong" khi đã giải nén đủ.
+let ytDir = null;
+async function findYt() {
+  const all = [];
+  for (const n of await fsp.readdir(dir).catch(() => [])) {
+    const st = n.startsWith('yt-') && await fsp.stat(path.join(dir, n, 'xong')).catch(() => null);
+    if (st) all.push({ p: path.join(dir, n), t: st.mtimeMs });
+  }
+  return all.sort((a, b) => b.t - a.t)[0] || null;
+}
+// Dọn bản cũ lúc mở ứng dụng, khi chưa có gì đang chạy
+async function tidyTools() {
+  const keep = await findYt();
+  if (!keep) return;
+  for (const n of await fsp.readdir(dir)) if (/^yt-/.test(n) && path.join(dir, n) !== keep.p) await fsp.rm(path.join(dir, n), { recursive: true, force: true }).catch(() => {});
+}
 async function updateYt() {
-  const [data, sums] = await Promise.all([download(YT + ytName), download(YT + 'SHA2-256SUMS')]);
-  const want = String(sums).split('\n').find((l) => l.trim().endsWith('  ' + ytName))?.split(/\s+/)[0];
-  if (crypto.createHash('sha256').update(data).digest('hex') !== want) throw new Error('Công cụ xem link tải về bị lỗi. Hãy thử lại.');
-  await put(yt(), data);
+  const sums = await download(YT + 'SHA2-256SUMS');
+  const want = String(sums).split('\n').find((l) => l.trim().endsWith('  ' + ytZip))?.split(/\s+/)[0];
+  if (!want) throw new Error('Không tìm thấy công cụ xem link. Hãy thử lại sau.');
+  const to = path.join(dir, `yt-${want.slice(0, 12)}`), mark = path.join(to, 'xong');
+  if (await exists(mark)) await fsp.utimes(mark, new Date(), new Date()); // vẫn là bản mới nhất
+  else {
+    const data = await download(YT + ytZip);
+    if (crypto.createHash('sha256').update(data).digest('hex') !== want) throw new Error('Công cụ xem link tải về bị lỗi. Hãy thử lại.');
+    for (const f of unzip(data)) {
+      const p = path.join(to, f.name);
+      if (f.name.endsWith('/') || !p.startsWith(to + path.sep)) continue;
+      await fsp.mkdir(path.dirname(p), { recursive: true });
+      await fsp.writeFile(p, f.data(), { mode: 0o755 });
+    }
+    await fsp.writeFile(mark, '');
+  }
+  ytDir = to;
 }
 const unzipFirst = (b) => unzip(b).next().value.data();
 
-let preparing = null;
+let preparing = null, updating = null;
 function prepare(status) {
   preparing ??= (async () => {
     await fsp.mkdir(dir, { recursive: true });
-    const st = await fsp.stat(yt()).catch(() => null);
+    const have = await findYt();
+    ytDir = have?.p || null;
     const need = [];
-    if (!st) need.push(updateYt());
+    if (!have) need.push(updateYt());
     if (!(await exists(deno()))) need.push(download(DENO + denoZip).then((z) => put(deno(), unzipFirst(z))));
-    if (need.length) { status('Đang tải công cụ xem link, chỉ lần đầu (khoảng 70 MB)'); await Promise.all(need); } else if (Date.now() - st.mtimeMs > 3 * 864e5) {
-      status('Đang cập nhật công cụ xem link');
-      await updateYt().catch(() => {}); // không cập nhật được thì dùng bản cũ
-    }
+    if (need.length) { status('Đang tải công cụ xem link, chỉ lần đầu (khoảng 70 MB)'); await Promise.all(need); }
+    // Cập nhật ngầm, lần mở link sau mới dùng bản mới
+    else if (Date.now() - have.t > 3 * 864e5) updating ??= updateYt().catch(() => {}).finally(() => { updating = null; });
   })().finally(() => { preparing = null; });
   return preparing;
 }
@@ -71,7 +101,7 @@ function kill(c) {
 const stop = (t) => { if (t) { t.cancelled = true; kill(t.child); } };
 const cancelView = () => stop(viewing);
 const cancelDownload = (id) => stop(downloads.get(id));
-const cancelAll = () => { cancelView(); downloads.forEach(stop); };
+const cancelAll = () => { cancelView(); dropPrefetch(); downloads.forEach(stop); };
 const running = () => downloads.size > 0;
 
 function explain(err) {
@@ -282,12 +312,30 @@ function live(id, ss) {
 }
 
 // ---------- Tải ----------
+// YouTube chia sẵn thành nhiều phần để tải song song
+const PARTS = ['--extractor-args', 'youtube:formats=dashy'];
+// Đọc link trước trong lúc người dùng còn chọn chất lượng và chỗ lưu
+let early = null;
+function prefetch(link) {
+  const url = check(link);
+  if (early?.url === url && Date.now() - early.t < 6e5) return;
+  dropPrefetch();
+  const task = {};
+  early = { url, task, t: Date.now(), json: prepare(() => {}).then(() => run(['-J', ...PARTS, '--', url], task)).then((text) => (JSON.parse(text)?.formats?.length ? text : null)).catch(() => null) };
+}
+function dropPrefetch() { stop(early?.task); early = null; }
+
 const QUALITY = { best: 'res', 1080: 'res:1080', 720: 'res:720', 480: 'res:480' };
 async function save(link, quality, out, status, onProgress, t) {
   const url = check(link);
   onProgress(0);
   await prepare(status);
   status('Đang đọc link');
+  let ready = null;
+  if (early?.url === url && Date.now() - early.t < 6e5) {
+    t.child = early.task.child; // bấm huỷ thì dừng luôn việc đọc trước
+    ready = await early.json;
+  }
   const work = path.join(path.dirname(out), `~nview-${crypto.randomBytes(4).toString('hex')}`);
   await fsp.mkdir(work);
   try {
@@ -295,24 +343,28 @@ async function save(link, quality, out, status, onProgress, t) {
       ? ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
       : ['-f', 'bv*+ba/b', '-S', `${QUALITY[quality] || QUALITY[1080]},vcodec:h264,acodec:aac`, '--merge-output-format', 'mp4', '--remux-video', 'mp4'];
     let part = 0, last = 0;
-    // YouTube chia sẵn thành nhiều phần để tải song song
-    await run([...kind, '-N', '8', '--extractor-args', 'youtube:formats=dashy', '--newline', '--progress', '--progress-template', 'download:NV %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.fragment_index)s %(progress.fragment_count)s',
-      '-o', path.join(work, 'video.%(ext)s'), '--', url], t, (l) => {
+    const info = path.join(work, 'info.json');
+    if (ready) await fsp.writeFile(info, ready);
+    const fetchIt = (from) => run([...kind, '-N', '8', ...PARTS, '--newline', '--progress', '--progress-template', 'download:NV %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.fragment_index)s %(progress.fragment_count)s',
+      '-o', path.join(work, 'video.%(ext)s'), ...from], t, (l) => {
       const m = /^NV (\d+) (\S+) (\S+) (\S+) (\S+)/.exec(l);
       if (!m) return;
       const f = Number(m[5]) > 0 && Number(m[4]) >= 0 ? m[4] / m[5] : m[1] / (Number(m[2]) || Number(m[3]) || Infinity);
       // Hình và tiếng tải lần lượt: phần hình chiếm phần lớn thanh tiến trình
       if (f < last - 0.5) part++;
       last = f;
-      status(part && quality !== 'mp3' ? 'Đang tải tiếng' : 'Đang tải');
+      status(quality === 'mp3' && f >= 1 ? 'Đang chuyển sang MP3' : part && quality !== 'mp3' ? 'Đang tải tiếng' : 'Đang tải');
       onProgress(quality === 'mp3' ? f * 0.95 : part ? 0.9 + Math.min(f, 1) * 0.08 : f * 0.9);
     });
+    const direct = ['--', url];
+    // Thông tin đọc trước có thể đã hết hạn: khi lỗi thì đọc lại từ đầu
+    await (ready ? fetchIt(['--load-info-json', info]).catch((e) => { if (e.cancelled) throw e; dropPrefetch(); part = last = 0; return fetchIt(direct); }) : fetchIt(direct));
     const ext = path.extname(out);
     const made = (await fsp.readdir(work)).find((f) => f === `video${ext}`);
     if (!made) throw new Error('Tải xong nhưng không tạo được tệp. Hãy thử chất lượng khác.');
     await fsp.rename(path.join(work, made), out);
-    const info = await media.probe(out).catch(() => null);
-    return { out, duration: info?.duration || 0 };
+    const result = await media.probe(out).catch(() => null);
+    return { out, duration: result?.duration || 0 };
   } catch (e) {
     if (e.cancelled) return { cancelled: true };
     throw e;
@@ -333,4 +385,4 @@ async function cache(link, folder, status) {
   return r.cancelled ? null : out;
 }
 
-module.exports = { init, loadSub, cache, log, open, live, save: saveInBackground, cancelView, cancelDownload, cancelAll, running, check, unzipFirst };
+module.exports = { init, loadSub, cache, log, open, live, save: saveInBackground, prefetch, dropPrefetch, cancelView, cancelDownload, cancelAll, running, check, unzipFirst };

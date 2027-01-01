@@ -24,7 +24,7 @@ const t = async (n, f, p) => { try { await f(); console.log('ok  ', n); } catch 
   fs.writeFileSync(path.join(tmp, 'trong.html'), '<!doctype html><p>Không có video</p>');
   const local = `http://localhost:${srv.address().port}/m.mpd`;
   const data = path.join(tmp, 'data'); fs.mkdirSync(path.join(data, 'cong-cu'), { recursive: true });
-  for (const f of ['yt-dlp_linux', 'deno']) fs.copyFileSync(path.join(process.env.TOOLS, f), path.join(data, 'cong-cu', f));
+  fs.mkdirSync(path.join(data, 'cong-cu/yt-thu')); fs.copyFileSync(path.join(process.env.TOOLS, 'deno'), path.join(data, 'cong-cu/deno')); fs.copyFileSync(path.join(process.env.TOOLS, 'yt-dlp_linux'), path.join(data, 'cong-cu/yt-thu/yt-dlp_linux')); fs.writeFileSync(path.join(data, 'cong-cu/yt-thu/xong'), '');
   const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', root], env: { ...process.env, N_DATA: data } });
   app.process().stderr.on('data', (d) => { if (/live:|yt-dlp:/.test(d)) console.log('  main:', String(d).trim().slice(0, 400)); });
   const p = await app.firstWindow(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => { bad++; console.log('LỖI JS', e.message); });
@@ -57,7 +57,7 @@ const t = async (n, f, p) => { try { await f(); console.log('ok  ', n); } catch 
   await t('huỷ tải thì dừng sạch', async () => {
     slow = true; await save(path.join(tmp, 'h.mp4')); await p.keyboard.press('Control+l'); await p.fill('#linkUrl', local); await p.click('#linkSave'); await wait(() => [...D.values()].some((d) => d.name === 'h.mp4')); await p.waitForTimeout(3000);
     await p.click('#library .dlt'); await p.getByLabel('Huỷ tải').click(); await wait(() => ![...D.values()].some((d) => d.name === 'h.mp4')); await new Promise((r) => setTimeout(r, 600));
-    assert(!fs.readdirSync(tmp).some((f) => /^(~nview|h\.mp4)/.test(f))); assert.equal(spawnSync('pgrep', ['-f', 'cong-cu/yt-dlp']).stdout.toString(), '');
+    assert(!fs.readdirSync(tmp).some((f) => /^(~nview|h\.mp4)/.test(f))); assert.equal(spawnSync('pgrep', ['-f', 'cong-cu/yt-thu']).stdout.toString(), '');
   }, p);
   await app.close(); srv.close(); srv.closeAllConnections(); fs.rmSync(tmp, { recursive: true, force: true });
   console.log(bad ? `${bad} lỗi` : 'Tất cả đạt'); process.exit(bad ? 1 : 0);

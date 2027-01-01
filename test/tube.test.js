@@ -7,10 +7,12 @@ let bad = 0;
   const ct = path.join(tmp, 'cong-cu'); fs.mkdirSync(ct);
   fs.copyFileSync(path.join(process.env.TOOLS, 'deno'), path.join(ct, 'deno'));
   // yt-dlp giả: ghi lại lời gọi rồi tạo tệp
-  fs.writeFileSync(path.join(ct, 'yt-dlp_linux'), `#!/usr/bin/python3 -I
+  fs.mkdirSync(path.join(ct, 'yt-thu')); fs.writeFileSync(path.join(ct, 'yt-thu/xong'), '');
+  fs.writeFileSync(path.join(ct, 'yt-thu/yt-dlp_linux'), `#!/usr/bin/python3 -I
 import sys, json
 a = sys.argv[1:]
 open(${JSON.stringify(path.join(tmp, 'goi'))}, 'a').write(json.dumps(a) + '\\n')
+if '-J' in a: sys.exit(print(json.dumps({'formats': [{}]})))
 open(a[a.index('-o') + 1].replace('%(ext)s', 'mp4'), 'w').write('x')
 `, { mode: 0o755 });
   const proxy = process.env.HTTPS_PROXY ? [`--proxy-server=${process.env.HTTPS_PROXY}`, '--proxy-bypass-list=<-loopback>'] : [];
@@ -42,7 +44,7 @@ open(a[a.index('-o') + 1].replace('%(ext)s', 'mp4'), 'w').write('x')
       const real = Menu.buildFromTemplate; Menu.buildFromTemplate = (m) => { if (!m.some((x) => x.label === '720p')) return real(m); return { popup: () => m.find((x) => x.label === '720p').click() }; };
     }, out);
     await p.click('#ytSave'); await until(async () => fs.existsSync(out));
-    const calls = fs.readFileSync(path.join(tmp, 'goi'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); assert.equal(calls.length, 1); assert(calls[0].at(-1).startsWith('https://www.youtube.com/watch?v='));
+    const calls = fs.readFileSync(path.join(tmp, 'goi'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); assert.equal(calls.length, 2); assert(calls[0].at(-1).startsWith('https://www.youtube.com/watch?v=')); assert.equal(calls[1].at(-2), '--load-info-json');
     console.log('      tên tệp:', path.basename(await app.evaluate(() => globalThis.ten || '')));
     assert((await info()).on);
   });

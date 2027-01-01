@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "electron": "45.8.2",
-  "sha256": "671e48056e02138c1e27810de0cb3f3d16ce51c984832e5fa207395bea16d6ce",
-  "notes": "YouTube tài khoản: mở cửa sổ YouTube riêng bằng tài khoản đã đăng nhập trên trình duyệt, kể cả Premium."
+  "sha256": "17040ba6db5dedcfbecefacec467634be4d74ffdd367407987ce17c4be81fdcb",
+  "notes": "Tải video và MP3 bắt đầu nhanh hơn. Sửa lỗi phát lại video kiểu cũ (AVI, WMV...) đôi khi báo tệp hỏng."
 }

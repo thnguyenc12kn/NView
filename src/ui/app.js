@@ -399,7 +399,8 @@ const P = {
   src(t, play) {
     const live = this.live;
     this.base = live ? t : 0; this.want = t;
-    video.src = live ? `media://live/?${this.item.link && !this.item.path ? `link=${this.item.link}` : `p=${encodeURIComponent(this.item.path)}`}&ss=${t.toFixed(3)}` : this.item.url;
+    // Mỗi lần mở là một địa chỉ riêng (n), nếu không trình phát ghép phần đã nhớ tạm với luồng mới và báo hỏng
+    video.src = live ? `media://live/?${this.item.link && !this.item.path ? `link=${this.item.link}` : `p=${encodeURIComponent(this.item.path)}`}&ss=${t.toFixed(3)}&n=${this.nth = (this.nth || 0) + 1}` : this.item.url;
     video.playbackRate = video.defaultPlaybackRate = +$('speed').value;
     busy(true, V.token);
     clearTimeout(this.wait);
