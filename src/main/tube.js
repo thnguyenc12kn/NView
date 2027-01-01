@@ -1,6 +1,7 @@
 'use strict';
 // YouTube nhúng trong cửa sổ NView: một khung trình duyệt riêng, không có quyền gì với máy.
-const { WebContentsView, dialog, session, shell } = require('electron');
+const { WebContentsView, clipboard, dialog, session, shell } = require('electron');
+const browser = require('./browser');
 
 const HOME = 'https://www.youtube.com/';
 const FIRST = 'nhạc và video hay mới nhất';
@@ -13,20 +14,37 @@ const init = (w, fn) => {
   for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, layout);
   // Nút lùi/tới của chuột
   win.on('app-command', (_e, c) => { if (shown && c === 'browser-backward') act('back'); if (shown && c === 'browser-forward') act('forward'); });
+  win.on('focus', checkCopied);
   win.on('closed', () => { view?.webContents.close(); view = null; });
 };
 // /sorry/ là trang Google xác minh không phải robot
 const inside = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !isLogin(u) && (INSIDE.test(x.hostname) || (/^(www\.)?google\.com$/.test(x.hostname) && x.pathname.startsWith('/sorry/'))); } catch { return false; } };
 // Google không cho đăng nhập trong trình duyệt nhúng, nên mời mở bằng trình duyệt thật
 const isLogin = (u) => { try { return /^accounts\.(google\.[a-z.]+|youtube\.com)$/.test(new URL(u).hostname); } catch { return false; } };
+// Sau khi mở cửa sổ tài khoản, quay lại NView mà vừa sao chép link YouTube thì hỏi xem hoặc tải luôn
+let copied = null;
+const readCopied = async () => { try { return String(await clipboard.readText()).trim(); } catch { return ''; } };
+async function openAccount() {
+  const url = videoOf(view?.webContents.getURL()) || HOME;
+  copied = await readCopied();
+  pause();
+  if (!await browser.openApp(url)) shell.openExternal(url);
+}
+async function checkCopied() {
+  if (copied === null) return;
+  const text = await readCopied();
+  if (copied === null || text === copied) return;
+  copied = text;
+  if (/^https:\/\/((www|m|music)\.)?(youtube\.com\/(watch\?|shorts\/|live\/)|youtu\.be\/)\S+$/.test(text)) tell({ copied: text });
+}
 let asking = false;
 async function askLogin() {
   if (asking) return;
   asking = true;
-  const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Mở bằng trình duyệt', 'Xem tiếp, không đăng nhập'], defaultId: 0, cancelId: 1, noLink: true,
-    message: 'Google không cho đăng nhập YouTube trong NView', detail: 'Bạn vẫn tìm, xem và tải video mà không cần đăng nhập.\n\nMuốn dùng tài khoản thì mở YouTube bằng trình duyệt. Gặp video muốn tải, hãy sao chép link rồi dán vào NView bằng Ctrl+V.' }).catch(() => ({ response: 1 }));
+  const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Mở bằng tài khoản của tôi', 'Xem tiếp, không đăng nhập'], defaultId: 0, cancelId: 1, noLink: true,
+    message: 'Google không cho đăng nhập YouTube trong NView', detail: 'NView có thể mở YouTube trong cửa sổ riêng bằng trình duyệt của bạn, dùng tài khoản đã đăng nhập sẵn ở đó, kể cả Premium.\n\nGặp video muốn tải, hãy sao chép link rồi quay lại NView.' }).catch(() => ({ response: 1 }));
   asking = false;
-  if (response === 0) shell.openExternal(videoOf(view?.webContents.getURL()) || HOME);
+  if (response === 0) openAccount();
 }
 const outside = (u) => { if (isLogin(u)) askLogin(); else if (/^https?:\/\//.test(u)) shell.openExternal(u); };
 const searchUrl = (q) => `${HOME}results?search_query=${encodeURIComponent(q)}`;
@@ -89,11 +107,12 @@ async function fillHome() {
 }
 function go(url) { atHome = url === HOME; view.webContents.loadURL(url).catch(() => {}); }
 
+const pause = () => view?.webContents.executeJavaScript('document.querySelectorAll("video").forEach((v) => v.pause())').catch(() => {});
 function act(what, arg) {
   if (what === 'hide') {
     if (!view || !shown) return;
     shown = false; view.setVisible(false);
-    view.webContents.executeJavaScript('document.querySelectorAll("video").forEach((v) => v.pause())').catch(() => {});
+    pause();
     return;
   }
   if (what === 'side') { side = !!arg; layout(); return; }
@@ -110,4 +129,4 @@ function act(what, arg) {
   if (what === 'forward' && h.canGoForward()) h.goForward();
   if (what === 'reload') { if (c.getURL()) c.reload(); else go(HOME); }
 }
-module.exports = { init, act, current };
+module.exports = { init, act, current, openAccount };

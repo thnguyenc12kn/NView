@@ -858,9 +858,14 @@ $('libTube').onclick = $('homeTube').onclick = () => openTube();
 $('tBack').onclick = () => { S.tube = false; api.settings({ tube: false }); show('library'); };
 $('tPrev').onclick = () => api.tube('back'); $('tNext').onclick = () => api.tube('forward');
 $('tReload').onclick = $('tRetry').onclick = () => { tubeMsg('Đang mở YouTube'); api.tube('reload'); };
-$('tWeb').onclick = () => api.tubeBrowse();
+$('tWeb').onclick = $('homeMine').onclick = () => api.tubeBrowse();
 $('ytSave').onclick = guard(async () => { const v = await api.tubeSave(); if (v) saveLink(v.url, v.title, v.quality); });
 api.on('tube', (s) => {
+  if (s.copied) {
+    if (document.querySelector('dialog[open]') || J.running || page === 'merge') return;
+    if (page === 'tube') show('library'); // khung YouTube che mất hộp thoại
+    return openLinkDialog(s.copied);
+  }
   $('tPrev').disabled = !s.back; $('tNext').disabled = !s.forward; $('ytSave').hidden = !s.video;
   if (s.error) tubeMsg('Không mở được YouTube. Hãy kiểm tra mạng rồi thử lại.', true);
 });

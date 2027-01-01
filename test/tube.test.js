@@ -50,6 +50,20 @@ open(a[a.index('-o') + 1].replace('%(ext)s', 'mp4'), 'w').write('x')
     const w = (await info()).b.width; await p.click('#tube .dlt'); await until(async () => (await info()).b.width < w - 300); await p.click('#tube .dlt'); await until(async () => (await info()).b.width === w);
     await app.evaluate(({ shell }) => { shell.openExternal = async (u) => { globalThis.ngoai = u; }; }); await js('location.href = "https://example.com/a"; 1'); await until(() => app.evaluate(() => globalThis.ngoai === 'https://example.com/a')); assert(/youtube/.test((await info()).url));
   });
+  await t('chọn đúng trình duyệt trên Windows', async () => {
+    const b = require('../src/main/browser'), env = { ProgramFiles: '/pf', 'ProgramFiles(x86)': '/x86', LOCALAPPDATA: '/lad' };
+    assert.equal(b.parse('\r\nHKEY_CURRENT_USER\\Software\\x\r\n    ProgId    REG_SZ    ChromeHTML\r\n\r\n'), 'ChromeHTML');
+    assert.equal(b.find('ChromeHTML', env, (x) => x.startsWith('/lad')), '/lad/Google/Chrome/Application/chrome.exe'); assert.equal(b.find('MSEdgeHTM', env, (x) => x.startsWith('/x86')), '/x86/Microsoft/Edge/Application/msedge.exe');
+    assert.equal(b.find('FirefoxURL-1', env, () => true), null); assert.equal(b.find('ChromeHTML', env, () => false), null);
+  });
+  await t('mở bằng tài khoản, sao chép link rồi quay lại NView', async () => {
+    const focus = (c) => app.evaluate(({ BrowserWindow, clipboard }, x) => { if (x !== null) clipboard.writeText(x); BrowserWindow.getAllWindows()[0].emit('focus'); }, c), open = () => p.evaluate(() => $('link').open);
+    await focus('https://youtu.be/aaaaaaaaaaa'); await p.waitForTimeout(300); if (await open()) { await p.keyboard.press('Escape'); await p.click('#libTube'); }
+    await app.evaluate(() => { globalThis.ngoai = ''; }); await p.click('#tWeb'); await until(() => app.evaluate(() => /youtube/.test(globalThis.ngoai)));
+    await focus(null); await focus('chữ thường'); await p.waitForTimeout(200); assert(!(await open()));
+    await focus('https://youtu.be/bbbbbbbbbbb?si=x'); await until(open); assert.equal(await p.inputValue('#linkUrl'), 'https://youtu.be/bbbbbbbbbbb?si=x'); assert(!(await info()).on);
+    await p.keyboard.press('Escape'); await focus(null); await p.waitForTimeout(200); assert(!(await open())); await p.click('#libTube'); await until(async () => (await info()).on);
+  });
   await t('mất mạng thì báo và thử lại được', async () => {
     const proxyTo = (r) => app.evaluate(async ({ session }, x) => { const z = session.fromPartition('persist:youtube'); await z.clearStorageData({ storages: ['serviceworkers'] }); await z.setProxy(x); await z.closeAllConnections(); }, r); await proxyTo({ proxyRules: 'http://127.0.0.1:1' }); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(820, 560)); await p.click('#topics >> text=Nhạc'); await p.waitForSelector('#tRetry:not([hidden])'); assert(!(await info()).on); shot('yt3.png');
     await proxyTo({ proxyRules: process.env.HTTPS_PROXY || '' }); await p.click('#tRetry'); await until(async () => (await info()).on && js('document.querySelectorAll("ytd-video-renderer").length > 5'));

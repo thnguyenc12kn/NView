@@ -251,7 +251,7 @@ const api = {
       .popup({ window: win, callback: () => setTimeout(() => done(null), 200) });
     });
   },
-  tubeBrowse: async () => { const v = await tube.current(); shell.openExternal(v ? v.url : 'https://www.youtube.com/'); },
+  tubeBrowse: () => tube.openAccount(),
   cancelDownload: (id) => links.cancelDownload(id),
   cacheLink: async (url) => {
     const out = await links.cache(url, path.join(app.getPath('userData'), 'xem-truoc'), linkStatus);

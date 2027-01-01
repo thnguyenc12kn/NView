@@ -21,7 +21,7 @@ Khi có bản mới, NView hiện nút **Cập nhật**. Muốn gỡ thì vào *
 - **Phụ đề:** SRT, VTT, ASS và phụ đề có sẵn trong video.
 - **Cắt video:** cắt nhanh giữ nguyên chất lượng, hoặc cắt chính xác từng khung hình.
 - **Ghép video:** kéo để đổi thứ tự, ghép được các video khác cỡ và khác định dạng.
-- **YouTube trong ứng dụng:** lướt, tìm, xem như trên trang web và tải video đang xem về máy.
+- **YouTube trong ứng dụng:** lướt, tìm, xem như trên trang web và tải video đang xem về máy. Có tài khoản Premium thì mở bằng **YouTube tài khoản**: cửa sổ riêng, dùng trình duyệt bạn đã đăng nhập.
 - **Mở link:** xem hoặc tải video từ YouTube, Facebook, TikTok và nhiều trang khác. Tải chạy ngầm.
 
 Chỉ tải video của bạn hoặc video bạn được phép dùng.

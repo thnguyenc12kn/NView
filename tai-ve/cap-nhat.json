@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
+  "version": "1.5.0",
   "electron": "45.8.2",
-  "sha256": "ed585b0cd1957309ad4b79617349626dd81d34f55603325bf35638fce0babb02",
-  "notes": "Bấm Đăng nhập không còn vào trang lỗi của Google: NView mời mở YouTube bằng trình duyệt."
+  "sha256": "671e48056e02138c1e27810de0cb3f3d16ce51c984832e5fa207395bea16d6ce",
+  "notes": "YouTube tài khoản: mở cửa sổ YouTube riêng bằng tài khoản đã đăng nhập trên trình duyệt, kể cả Premium."
 }
