@@ -267,7 +267,9 @@ async function load(i) {
 }
 const step = (d) => { clearTimeout(V.slide); if (V.items.length) load((V.i + d + V.items.length) % V.items.length); };
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-$('back').onclick = () => closeViewer();
+// Xem xong video tìm được thì quay lại danh sách kết quả
+function leaveViewer() { const found = V.item?.found; closeViewer(); if (found) openLinkDialog(); }
+$('back').onclick = () => leaveViewer();
 $('failReveal').onclick = $('revealBtn').onclick = () => api.reveal(V.item.path);
 $('trashBtn').onclick = guard(trashCurrent);
 async function trashCurrent() {
@@ -703,30 +705,77 @@ api.on('job:progress', (v) => J.running && J.progress?.(v));
 $('job').addEventListener('cancel', (e) => { if (J.running) e.preventDefault(); });
 
 // ---------- Mở link ----------
-const L = { id: 0, busy: false };
+const L = { id: 0, busy: false, query: '', hits: [] };
+const pictures = new Map();
 const isLink = (s) => /^https?:\/\/\S+$/.test(s.trim());
+// Cho phép dán link thiếu https://
+const asLink = (s) => { s = s.trim(); return /^(www\.|m\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com)\/\S+$/i.test(s) ? `https://${s}` : s; };
 function linkMsg(text, cls = '') { $('linkMsg').textContent = text; $('linkMsg').className = cls; }
+function linkMode() {
+  const link = isLink(asLink($('linkUrl').value));
+  $('linkSave').hidden = !link; setIcon($('linkGo'), link ? 'play' : 'search'); $('linkGo').lastChild.textContent = link ? 'Xem' : 'Tìm';
+}
+$('linkUrl').oninput = linkMode;
 function openLinkDialog(url) {
   if ($('link').open || J.running) return;
   if (url) $('linkUrl').value = url.trim();
-  linkMsg(''); $('link').showModal(); $('linkUrl').select();
+  linkMode(); linkMsg(''); $('link').showModal(); $('linkUrl').select();
 }
 api.on('link:status', (s) => { if (P.caching) $('stageMsg').textContent = s; else if (L.busy) linkMsg(s, 'busy'); });
-$('linkForm').onsubmit = async (e) => {
-  e.preventDefault();
+async function linkTask(text, fn) {
   if (L.busy) return;
-  const url = $('linkUrl').value, id = ++L.id;
-  L.busy = true; $('linkGo').disabled = $('linkSave').disabled = true; linkMsg('Đang đọc link', 'busy');
-  try {
-    const r = await api.openLink(url);
-    if (id !== L.id) return;
-    $('link').close();
-    openViewer([{ link: r.id, page: r.page, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '' }], 0);
-  } catch (err) { if (id === L.id) linkMsg(err.message, 'err'); } finally { L.busy = false; $('linkGo').disabled = $('linkSave').disabled = false; }
+  const id = ++L.id;
+  L.busy = true; $('linkGo').disabled = $('linkSave').disabled = true; linkMsg(text, 'busy');
+  try { await fn(() => id === L.id); } catch (err) { if (id === L.id) linkMsg(err.message, 'err'); } finally { if (id === L.id) { L.busy = false; $('linkGo').disabled = $('linkSave').disabled = false; } }
+}
+const watchLink = (url, found) => linkTask('Đang đọc link', async (still) => {
+  const r = await api.openLink(url);
+  if (!still()) return;
+  $('link').close();
+  openViewer([{ link: r.id, page: r.page, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '', found }], 0);
+});
+const findVideos = (query, count) => linkTask('Đang tìm trên YouTube', async (still) => {
+  const hits = await api.searchVideos(query, count);
+  if (!still()) return;
+  const more = query === L.query && count > 20;
+  const grew = hits.length > L.hits.length;
+  L.query = query; L.hits = hits;
+  renderHits(hits.length >= count && count < 100 && (!more || grew) ? count + 20 : 0);
+  if (!more) $('found').scrollTop = 0;
+  linkMsg(hits.length ? '' : 'Không tìm thấy video nào. Hãy thử tên khác.');
+});
+const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} tỷ` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} triệu` : n >= 1e3 ? `${Math.round(n / 1e3)} nghìn` : String(n)).replace('.', ',').replace(',0 ', ' ');
+function renderHits(next) {
+  const top = $('found').scrollTop;
+  $('found').hidden = !L.hits.length; $('link').classList.toggle('wide', !!L.hits.length);
+  $('found').replaceChildren(...L.hits.map((h) => {
+    const row = el('div', 'hit'), see = el('button', 'see'), pic = el('span', 'pic'), txt = el('span', 'txt'), dl = el('button', 'ib');
+    see.type = dl.type = 'button'; see.title = h.title;
+    if (h.live || h.duration) pic.append(el('i', '', h.live ? 'Trực tiếp' : fmt(h.duration)));
+    if (!pictures.has(h.id)) pictures.set(h.id, api.videoPicture(h.id).catch(() => null));
+    pictures.get(h.id).then((src) => { if (src) { const m = el('img'); m.alt = ''; m.src = src; pic.prepend(m); } else pictures.delete(h.id); });
+    txt.append(el('b', '', h.title), el('small', '', [h.author, h.views ? `${views(h.views)} lượt xem` : ''].filter(Boolean).join(', ')));
+    see.append(pic, txt); see.onclick = () => watchLink(h.url, true);
+    dl.innerHTML = icon('download'); dl.title = 'Tải về'; dl.setAttribute('aria-label', `Tải về ${h.title}`); dl.onclick = () => saveLink(h.url, h.title);
+    row.append(see, dl);
+    return row;
+  }));
+  if (next) { const b = el('button', 'btn more', 'Xem thêm'); b.type = 'button'; b.onclick = () => findVideos(L.query, next); $('found').append(b); }
+  $('found').scrollTop = top;
+}
+$('linkForm').onsubmit = (e) => {
+  e.preventDefault();
+  const s = asLink($('linkUrl').value);
+  if (isLink(s)) return watchLink(s);
+  if (!s) return linkMsg('Hãy gõ tên video hoặc dán link.', 'err');
+  if (/^[a-z]+:\/\//i.test(s)) return linkMsg('Link không hợp lệ. Link cần bắt đầu bằng https://', 'err');
+  findVideos(s, 20);
 };
-$('link').onclose = () => { L.id++; if (L.busy) api.cancelLink(); };
-$('linkClose').onclick = () => $('link').close();
-const saveLink = guard(async (url, title) => { if (await api.saveLink(url, $('linkQ').value, title)) toast('Đang tải ngầm, bạn cứ xem tiếp'); });
+// Huỷ ngay khi đóng. Sự kiện close đến trễ, có thể huỷ nhầm link vừa mở sau đó.
+function closeLink() { L.id++; if (L.busy) { L.busy = false; $('linkGo').disabled = $('linkSave').disabled = false; api.cancelLink(); } $('link').close(); }
+$('link').addEventListener('cancel', (e) => { e.preventDefault(); closeLink(); });
+$('linkClose').onclick = closeLink;
+const saveLink = guard(async (url, title) => { if (await api.saveLink(url, $('linkQ').value, title)) ($('link').open ? linkMsg : toast)($('link').open ? 'Đang tải ngầm, bạn cứ dùng tiếp' : 'Đang tải ngầm, bạn cứ xem tiếp'); });
 
 // Danh sách tải ngầm: nút nhỏ trên thanh tiêu đề, bấm vào mới mở chi tiết
 const D = new Map();
@@ -764,7 +813,7 @@ function renderDownloads(changed) {
 }
 document.querySelectorAll('.dlt').forEach((b) => { b.onclick = () => { $('downloads').hidden = !$('downloads').hidden; }; });
 addEventListener('pointerdown', (e) => { if (!e.target.closest('#downloads, .dlt')) $('downloads').hidden = true; });
-$('linkSave').onclick = () => { const url = $('linkUrl').value; if (!isLink(url)) return linkMsg('Link cần bắt đầu bằng https://', 'err'); $('link').close(); saveLink(url); };
+$('linkSave').onclick = () => { const url = asLink($('linkUrl').value); if (!isLink(url)) return; closeLink(); saveLink(url); };
 $('dlBtn').onclick = () => { saveLink(V.item.page, V.item.name); };
 $('webBtn').onclick = () => { video.pause(); api.browse(V.item.page); };
 $('libLink').onclick = $('homeLink').onclick = () => openLinkDialog();
@@ -804,7 +853,7 @@ addEventListener('keydown', (e) => {
   }
   if (page === 'merge') { if (k === 'Escape') go(() => $('mBack').click()); return; }
   wake();
-  if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else closeViewer(); });
+  if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else leaveViewer(); });
   if (k === 'Delete') return go(() => $('trashBtn').click());
   if (k === 'PageDown') return go(() => step(1));
   if (k === 'PageUp') return go(() => step(-1));

@@ -20,7 +20,8 @@ const t = async (n, f, p) => { try { await f(); console.log('ok  ', n); } catch 
       const s = m ? +m[1] : 0, e = Math.min(m?.[2] ? +m[2] : b.length - 1, b.length - 1);
       r.writeHead(m ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': e - s + 1, ...(m ? { 'content-range': `bytes ${s}-${e}/${b.length}` } : {}) });
       return r.end(b.subarray(s, e + 1));
-    } r.setHeader('content-type', f.endsWith('mpd') ? 'application/dash+xml' : 'video/mp4'); r.end(fs.readFileSync(f)); }).listen(0);
+    } r.setHeader('content-type', f.endsWith('mpd') ? 'application/dash+xml' : f.endsWith('html') ? 'text/html' : 'video/mp4'); r.end(fs.readFileSync(f)); }).listen(0);
+  fs.writeFileSync(path.join(tmp, 'trong.html'), '<!doctype html><p>Không có video</p>');
   const local = `http://localhost:${srv.address().port}/m.mpd`;
   const data = path.join(tmp, 'data'); fs.mkdirSync(path.join(data, 'cong-cu'), { recursive: true });
   for (const f of ['yt-dlp_linux', 'deno']) fs.copyFileSync(path.join(process.env.TOOLS, f), path.join(data, 'cong-cu', f));
@@ -31,7 +32,7 @@ const t = async (n, f, p) => { try { await f(); console.log('ok  ', n); } catch 
   const save = (o) => app.evaluate(({ dialog }, x) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: x }); }, o);
   const go = async (u) => { await p.keyboard.press('Control+l'); await p.fill('#linkUrl', u); await p.keyboard.press('Enter'); };
   await p.waitForSelector('#home:not([hidden])');
-  await t('link sai báo lỗi', async () => { await go('abc'); await wait(() => /không hợp lệ/.test($('linkMsg').textContent)); await p.click('#linkClose'); await go('https://commons.wikimedia.org/wiki/Main_Page'); await wait(() => $('linkMsg').className === 'err'); console.log('     ', await p.textContent('#linkMsg')); await p.click('#linkClose'); }, p);
+  await t('link sai báo lỗi', async () => { await go('ftp://abc'); await wait(() => /không hợp lệ/.test($('linkMsg').textContent)); await p.click('#linkClose'); await go(local.replace('m.mpd', 'trong.html')); await wait(() => $('linkMsg').className === 'err'); console.log('     ', await p.textContent('#linkMsg')); await p.click('#linkClose'); }, p);
   await t('dán link mở hộp thoại', async () => { await p.evaluate(() => { const d = new DataTransfer(); d.setData('text', 'https://a.b/c'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true })); }); assert.equal(await p.inputValue('#linkUrl'), 'https://a.b/c'); await p.screenshot({ path: path.join(process.env.SHOTS, 'link1.png') }); await p.click('#linkClose'); }, p);
   await t('xem link Wikimedia và tua', async () => { await go(PAGE); await wait(() => V.item?.link || $('linkMsg').className === 'err'); if (/giới hạn/.test(await p.textContent('#linkMsg'))) { console.log('      Wikimedia đang giới hạn, bỏ qua'); return p.click('#linkClose'); } await wait(() => V.item?.link && video.videoWidth > 0 && P.time > 0.5); await p.evaluate(() => P.seek(120)); await wait(() => P.want === null && P.time > 120.3 && P.time < 126); await p.screenshot({ path: path.join(process.env.SHOTS, 'link2.png') }); assert(await p.evaluate(() => $('trimBtn').hidden && $('trashBtn').hidden && !$('dlBtn').hidden)); await p.keyboard.press('Delete'); await p.keyboard.press('Escape'); }, p);
   await t('xem link DASH hình tiếng tách riêng', async () => { await go(local); await wait(() => V.item?.link && /localhost/.test(V.item.page) && P.time > 0.5 && P.info.duration > 11); await p.evaluate(() => P.seek(7)); await wait(() => P.want === null && P.time > 7.3 && P.time < 10 && !video.paused); }, p);

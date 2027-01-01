@@ -15,7 +15,7 @@
     <div class="drag"></div>
     <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
     <button class="btn primary" id="upBtn" data-icon="download" hidden>Cập nhật</button>
-    <button class="btn quiet" id="libLink" data-icon="link" title="Xem hoặc tải video theo link (Ctrl+L)">Mở link</button>
+    <button class="btn quiet" id="libLink" data-icon="search" title="Tìm video YouTube hoặc mở link (Ctrl+L)">Tìm video, mở link</button>
     <button class="btn quiet" id="libMerge" data-icon="combine">Ghép video</button>
     <button class="ib" id="theme" data-icon="moon" title="Đổi giao diện sáng/tối"></button>
   </header>
@@ -26,7 +26,7 @@
     <div class="row">
       <button class="btn primary" id="homeFolder" data-icon="folder-open">Mở thư mục</button>
       <button class="btn" id="homeFiles" data-icon="image">Mở tệp</button>
-      <button class="btn" id="homeLink" data-icon="link">Mở link</button>
+      <button class="btn" id="homeLink" data-icon="search">Tìm video, mở link</button>
     </div>
     <div id="recents"></div>
     <p class="ver"><span id="ver"></span><button id="verCheck">Kiểm tra cập nhật</button></p>
@@ -179,13 +179,14 @@
 
 <dialog id="job"><h3 id="jTitle"></h3><progress id="jBar" max="1"></progress><p id="jText"></p><div class="row end" id="jBtns"></div></dialog>
 <dialog id="link"><form id="linkForm">
-  <h3>Mở video theo link</h3>
-  <input id="linkUrl" type="text" placeholder="Dán link YouTube, Facebook, TikTok..." spellcheck="false" autocomplete="off">
+  <h3>Tìm video hoặc mở link</h3>
+  <input id="linkUrl" type="text" placeholder="Gõ tên video, hoặc dán link YouTube, Facebook, TikTok..." aria-label="Tên video hoặc link" spellcheck="false" autocomplete="off">
+  <div id="found" hidden></div>
   <label>Chất lượng khi tải
     <select id="linkQ"><option value="1080">1080p</option><option value="best">Cao nhất có thể</option><option value="720">720p</option><option value="480">480p</option><option value="mp3">Chỉ lấy âm thanh (MP3)</option></select>
   </label>
   <p id="linkMsg" role="status"></p>
-  <div class="row end"><button class="btn quiet" type="button" id="linkClose">Đóng</button><button class="btn" type="button" id="linkSave" data-icon="download">Tải về</button><button class="btn primary" id="linkGo" data-icon="play">Xem</button></div>
+  <div class="row end"><button class="btn quiet" type="button" id="linkClose">Đóng</button><button class="btn" type="button" id="linkSave" data-icon="download">Tải về</button><button class="btn primary" id="linkGo" data-icon="search">Tìm</button></div>
 </form></dialog>
 <dialog id="upBox"><h3></h3><p></p><div class="row end"><button class="btn quiet" id="upLater">Để sau</button><button class="btn primary" id="upGo">Cập nhật</button></div></dialog>
 <dialog id="ask"><h3></h3><p></p><div class="row end"><button class="btn" value="no">Giữ lại</button><button class="btn danger" value="yes">Xoá</button></div></dialog>

@@ -217,6 +217,8 @@ const api = {
   updatePage: () => shell.openExternal(update.PAGE),
   cancelJob: () => media.cancelJob(),
   cancelLink: () => links.cancelView(),
+  searchVideos: (q, n) => links.search(q, n, linkStatus),
+  videoPicture: (id) => links.picture(id),
   openLink: (url) => links.open(url, linkStatus),
   // Trả về ngay sau khi chọn nơi lưu; việc tải chạy ngầm và báo qua kênh "download"
   saveLink: async (url, quality, title) => {

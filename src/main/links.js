@@ -101,7 +101,7 @@ function run(args, task, onLine) {
     c.on('error', reject);
     c.on('close', (code) => {
       if (task.cancelled) reject(Object.assign(new Error('Đã huỷ'), { cancelled: true }));
-      else if (code) { console.error('yt-dlp:', err.trim().slice(-600)); log(`yt-dlp: ${err.trim().split('\n').pop()}`); reject(new Error(explain(err))); } else resolve(Buffer.concat(out).toString('utf8'));
+      else if (code) { console.error('yt-dlp:', err.trim().slice(-600)); log(`yt-dlp: ${task.query ? 'tìm kiếm' : err.trim().split('\n').pop()}`); reject(new Error(explain(err))); } else resolve(Buffer.concat(out).toString('utf8'));
     });
   });
 }
@@ -248,6 +248,30 @@ async function loadSub(id, n) {
   return Buffer.concat(parts).toString('utf8');
 }
 
+// Tìm video YouTube theo tên
+async function search(query, count, status) {
+  const q = String(query).replace(/\s+/g, ' ').trim().slice(0, 200);
+  const n = Math.min(Math.max(Number(count) || 20, 1), 100);
+  if (!q) throw new Error('Hãy gõ tên video cần tìm.');
+  return view(async (t) => {
+    t.query = true; // không ghi từ khoá vào nhật ký
+    await prepare(status);
+    status('Đang tìm trên YouTube');
+    const j = JSON.parse(await run(['-J', '--flat-playlist', '--playlist-items', `1:${n}`, '--', `ytsearch${n}:${q}`], t).catch((e) => {
+      throw e.cancelled ? e : new Error(e.message.replace('Không mở được link này.', 'Không tìm được.'));
+    }));
+    return (j.entries || []).filter((e) => e && /^[\w-]{11}$/.test(e.id)).map((e) => ({
+      id: e.id, url: `https://www.youtube.com/watch?v=${e.id}`, title: e.title || '', author: e.channel || e.uploader || '',
+      duration: Number(e.duration) || 0, views: Number(e.view_count) || 0, live: e.live_status === 'is_live',
+    }));
+  });
+}
+async function picture(id) {
+  if (!/^[\w-]{11}$/.test(id)) return null;
+  const r = await get(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`).catch(() => null);
+  return r?.ok ? `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}` : null;
+}
+
 async function open(link, status) {
   const url = check(link);
   return view(async (t) => {
@@ -333,4 +357,4 @@ async function cache(link, folder, status) {
   return r.cancelled ? null : out;
 }
 
-module.exports = { init, loadSub, cache, log, open, live, save: saveInBackground, cancelView, cancelDownload, cancelAll, running, check, unzipFirst };
+module.exports = { init, loadSub, cache, log, open, search, picture, live, save: saveInBackground, cancelView, cancelDownload, cancelAll, running, check, unzipFirst };
