@@ -61,7 +61,7 @@ open(a[a.index('-o') + 1].replace('%(ext)s', 'mp4'), 'w').write('x')
   await t('mở bằng tài khoản, sao chép link rồi quay lại NView', async () => {
     const focus = (c) => app.evaluate(({ BrowserWindow, clipboard }, x) => { if (x !== null) clipboard.writeText(x); BrowserWindow.getAllWindows()[0].emit('focus'); }, c), open = () => p.evaluate(() => $('link').open);
     await focus('https://youtu.be/aaaaaaaaaaa'); await p.waitForTimeout(300); if (await open()) { await p.keyboard.press('Escape'); await p.click('#libTube'); }
-    await app.evaluate(() => { globalThis.ngoai = ''; }); await p.click('#tWeb'); await until(() => app.evaluate(() => /youtube/.test(globalThis.ngoai)));
+    await app.evaluate(() => { globalThis.ngoai = ''; }); await js('location.href = "https://accounts.google.com/ServiceLogin"; 1'); await until(() => app.evaluate(() => /youtube/.test(globalThis.ngoai)));
     await focus(null); await focus('chữ thường'); await p.waitForTimeout(200); assert(!(await open()));
     await focus('https://youtu.be/bbbbbbbbbbb?si=x'); await until(open); assert.equal(await p.inputValue('#linkUrl'), 'https://youtu.be/bbbbbbbbbbb?si=x'); assert(!(await info()).on);
     await p.keyboard.press('Escape'); await focus(null); await p.waitForTimeout(200); assert(!(await open())); await p.click('#libTube'); await until(async () => (await info()).on);

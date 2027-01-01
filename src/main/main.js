@@ -252,7 +252,6 @@ const api = {
       .popup({ window: win, callback: () => setTimeout(() => done(null), 200) });
     }).then((r) => { if (!r) links.dropPrefetch(); return r; });
   },
-  tubeBrowse: () => tube.openAccount(),
   cancelDownload: (id) => links.cancelDownload(id),
   cacheLink: async (url) => {
     const out = await links.cache(url, path.join(app.getPath('userData'), 'xem-truoc'), linkStatus);

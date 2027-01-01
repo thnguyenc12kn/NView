@@ -795,7 +795,6 @@ $('libTube').onclick = $('homeTube').onclick = () => openTube();
 $('tBack').onclick = () => { S.tube = false; api.settings({ tube: false }); show('library'); };
 $('tPrev').onclick = () => api.tube('back'); $('tNext').onclick = () => api.tube('forward');
 $('tReload').onclick = $('tRetry').onclick = () => { tubeMsg('Đang mở YouTube'); api.tube('reload'); };
-$('tWeb').onclick = $('homeMine').onclick = () => api.tubeBrowse();
 $('ytSave').onclick = guard(async () => { const v = await api.tubeSave(); if (v) saveLink(v.url, v.title, v.quality); });
 api.on('tube', (s) => {
   if (s.copied) {

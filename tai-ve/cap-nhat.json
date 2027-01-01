@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "electron": "45.8.2",
-  "sha256": "aa92424e66c5a9be6cd5ed7e5e69c02c32d6a921def04bb5377d3003bd13c5d8",
-  "notes": "Chỉnh video gọn hơn. Chỉ cắt và ghép thì giữ nguyên chất lượng gốc, không nén lại, lưu rất nhanh."
+  "sha256": "5d2618b161590919ec49d2fa624f1289b72b5276a56ece2c552360cdef887fc3",
+  "notes": "Bỏ nút YouTube tài khoản cho gọn."
 }
