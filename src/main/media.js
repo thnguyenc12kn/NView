@@ -147,7 +147,7 @@ const baseFilter = (info) => `bwdif=deint=interlaced,${info.hdr ? TONEMAP : ''}s
 // Phát trực tiếp định dạng mà trình phát không đọc được: FFmpeg chuyển đổi ngay khi xem.
 const live = async (p, ss) => liveFrom([{ url: src(p) }], await probe(p), ss);
 // Nguồn trên mạng có thể tách riêng hình và tiếng thành hai đường dẫn.
-const netArgs = (i) => [...(i.headers ? ['-headers', i.headers] : []), ...(i.plain ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'] : [])];
+const netArgs = (i) => [...(i.args || []), ...(i.headers ? ['-headers', i.headers] : []), ...(i.plain ? ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'] : [])];
 // Có máy giải mã bằng phần cứng bị lỗi (trình điều khiển cũ, máy ảo). Thử một đoạn nhỏ, chỉ bật khi chạy được.
 let hwCheck = null;
 function hwArgs() {

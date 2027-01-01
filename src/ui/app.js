@@ -233,7 +233,7 @@ async function load(i) {
   const isV = item.kind === 'video', web = !!item.link;
   for (const b of ['revealBtn', 'trashBtn', 'trimBtn', 'addMerge', 'snap']) $(b).hidden = web;
   $('subSel').hidden = !isV; Sub.clear();
-  $('dlBtn').hidden = $('webBtn').hidden = !web; $('failReveal').hidden = web;
+  $('dlBtn').hidden = $('webBtn').hidden = !web || !!item.stream; $('failReveal').hidden = web;
   $('photoBar').hidden = isV; $('videoBar').hidden = !isV;
   photo.hidden = isV; video.hidden = !isV; photo.style.visibility = 'hidden';
   photo.removeAttribute('src');
@@ -298,7 +298,7 @@ async function renderInfo() {
     const shot = [m.FocalLength && `${Math.round(m.FocalLength)}mm`, m.FNumber && `f/${m.FNumber}`, m.ExposureTime && (m.ExposureTime < 1 ? `1/${Math.round(1 / m.ExposureTime)}s` : `${m.ExposureTime}s`), m.ISO && `ISO ${m.ISO}`].filter(Boolean).join('  ');
     rows.push(['Ngày chụp', m.DateTimeOriginal ? new Date(m.DateTimeOriginal).toLocaleString('vi-VN') : null], ['Máy ảnh', [m.Make, m.Model].filter(Boolean).join(' ')], ['Ống kính', m.LensModel], ['Thông số chụp', shot]);
   }
-  rows.push(it.link ? ['Link', it.page] : ['Đường dẫn', it.path]);
+  if (!it.stream) rows.push(it.link ? ['Link', it.page] : ['Đường dẫn', it.path]);
   const dl = el('dl');
   for (const [k, v] of rows) if (v) dl.append(el('dt', '', k), el('dd', '', v));
   $('info').replaceChildren(dl);
@@ -416,7 +416,7 @@ const P = {
   },
   unload() { this.remember(); if (this.caching) { this.caching = false; api.cancelLink(); } $('stageMsg').hidden = true; clearTimeout(this.wait); this.item = null; clearTimeout(this.timer); video.pause(); video.removeAttribute('src'); video.load(); },
   get time() { return this.want ?? this.base + video.currentTime; },
-  get duration() { return this.info?.duration || (Number.isFinite(video.duration) ? video.duration : 0); },
+  get duration() { return this.info?.duration || (!this.item?.link && Number.isFinite(video.duration) ? video.duration : 0); },
   seek(t) {
     if (!this.item || (this.live && !this.duration)) return; // đang phát trực tiếp thì không tua được
     t = clamp(t, 0, Math.max(0, this.duration - 0.04));
@@ -431,6 +431,7 @@ const P = {
   toggle() {
     if (!this.item) return;
     if (!video.paused) return video.pause();
+    if (this.item.stream) return this.src(0, true); // dừng rồi phát lại thì nối vào lúc hiện tại
     if (T.on && (this.time >= T.b - 0.05 || this.time < T.a - 0.05)) this.seek(T.a);
     else if (!T.on && this.duration && this.time >= this.duration - 0.1) this.seek(0);
     if (this.live && this.timer && this.resume !== undefined && this.resume !== null) this.resume = true;
@@ -451,6 +452,10 @@ const P = {
     } catch (e) { if (token === V.token) fail(e.message); } finally { if (token === V.token) { this.caching = false; $('stageMsg').hidden = true; } }
   },
   fallback() {
+    if (this.item?.stream) { // không có gì để tải tạm, báo luôn
+      clearTimeout(this.wait); video.pause(); video.removeAttribute('src'); video.load();
+      fail('Không kết nối được tới link này. Kênh có thể đang tắt, sai địa chỉ, hoặc bị tường lửa chặn.'); return true;
+    }
     if (this.item?.link && !this.item.path) { if (!this.caching) this.cache(); return true; }
     if (this.live || !this.item) return false;
     this.live = true; this.src(this.want || 0, this.auto); return true;
@@ -463,6 +468,7 @@ video.addEventListener('waiting', () => busy(true, V.token));
 video.addEventListener('playing', () => busy(false));
 video.addEventListener('error', () => { if (!P.item || !video.getAttribute('src')) return; if (!P.fallback()) fail(P.item.link ? 'Không phát được video này. Link có thể đã hết hạn, hãy mở lại hoặc thử tải về.' : `Không phát được ${P.item.name}. Tệp có thể bị hỏng.`); });
 video.addEventListener('ended', () => {
+  if (P.item?.stream) return P.src(0, true); // rớt mạng thì nối lại, không được thì báo lỗi
   // Trang ngắt giữa chừng: tải tạm rồi phát tiếp từ chỗ đang xem
   if (P.item?.link && !P.item.path && P.duration && P.time < P.duration - 3) { P.want = P.time; P.fallback(); return; }
   if (T.on) return; if (V.slide) return step(1); if ($('loop').classList.contains('on')) { P.seek(0); if (P.live) P.resume = true; video.play().catch(() => {}); } });
@@ -476,7 +482,7 @@ function tick() {
   if (performance.now() - P.saved > 5000 && !video.paused) { P.saved = performance.now(); P.remember(); }
   const t = Math.min(P.time, P.duration || Infinity), d = P.duration || Infinity;
   $('seek').value = (t / d) * 1000; $('seek').style.setProperty('--p', `${(t / d) * 100}%`);
-  $('time').textContent = P.duration ? `${fmt(t)} / ${fmt(P.duration)}` : fmt(t);
+  $('time').textContent = P.duration ? `${fmt(t)} / ${fmt(P.duration)}` : P.item.link ? 'Trực tiếp' : fmt(t); $('seek').disabled = !P.duration;
   if (T.on) {
     $('head').style.left = `${(t / d) * 100}%`;
     if (!video.paused && P.want === null && t >= T.b) { video.pause(); P.seek(T.b); }
@@ -642,13 +648,14 @@ $('job').addEventListener('cancel', (e) => { if (J.running) e.preventDefault(); 
 
 // ---------- Mở link ----------
 const L = { id: 0, busy: false };
+const isStream = (s) => /^(rtsps?|rtmps?|udp|rtp|srt):\/\/\S+$/i.test(s.trim()); // link kiểu VLC
 const isLink = (s) => /^https?:\/\/\S+$/.test(s.trim());
 // Cho phép dán link thiếu https://
 const asLink = (s) => { s = s.trim(); return /^(www\.|m\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com)\/\S+$/i.test(s) ? `https://${s}` : s; };
 function linkMsg(text, cls = '') { $('linkMsg').textContent = text; $('linkMsg').className = cls; }
 function linkMode() {
-  const link = isLink(asLink($('linkUrl').value));
-  $('linkSave').hidden = !link; setIcon($('linkGo'), link ? 'play' : 'search'); $('linkGo').lastChild.textContent = link ? 'Xem' : 'Tìm';
+  const stream = isStream($('linkUrl').value), link = stream || isLink(asLink($('linkUrl').value));
+  $('linkSave').hidden = !link || stream; setIcon($('linkGo'), link ? 'play' : 'search'); $('linkGo').lastChild.textContent = link ? 'Xem' : 'Tìm';
 }
 $('linkUrl').oninput = linkMode;
 function openLinkDialog(url) {
@@ -667,14 +674,14 @@ const watchLink = (url) => linkTask('Đang đọc link', async (still) => {
   const r = await api.openLink(url);
   if (!still()) return;
   $('link').close();
-  openViewer([{ link: r.id, page: r.page, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '' }], 0);
+  openViewer([{ link: r.id, page: r.page, stream: r.stream, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '' }], 0);
 });
 $('linkForm').onsubmit = (e) => {
   e.preventDefault();
   const s = asLink($('linkUrl').value);
-  if (isLink(s)) return watchLink(s);
+  if (isLink(s) || isStream(s)) return watchLink(s);
   if (!s) return linkMsg('Hãy gõ tên video hoặc dán link.', 'err');
-  if (/^[a-z]+:\/\//i.test(s)) return linkMsg('Link không hợp lệ. Link cần bắt đầu bằng https://', 'err');
+  if (/^[a-z]+:\/\//i.test(s)) return linkMsg('Link không hợp lệ. Dùng được link https://, rtsp://, rtmp://, udp://, rtp://, srt://', 'err');
   closeLink(); openTube(s);
 };
 // Huỷ ngay khi đóng. Sự kiện close đến trễ, có thể huỷ nhầm link vừa mở sau đó.
@@ -725,7 +732,7 @@ $('webBtn').onclick = () => { video.pause(); api.browse(V.item.page); };
 $('libLink').onclick = $('homeLink').onclick = () => openLinkDialog();
 addEventListener('paste', (e) => {
   const s = e.clipboardData.getData('text');
-  if (isLink(s) && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !document.querySelector('dialog[open]')) openLinkDialog(s);
+  if ((isLink(s) || isStream(s)) && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !document.querySelector('dialog[open]')) openLinkDialog(s);
 });
 
 // ---------- Kéo thả ----------
@@ -771,7 +778,7 @@ addEventListener('keydown', (e) => {
     if (ctrl) { if (k === 'c') go(() => $('copyImg').click()); if (k === 's') go(() => $('saveImg').click()); return; }
     if (m[k]) go(m[k]);
   } else if (!ctrl) {
-    const m = { ' ': () => P.toggle(), ArrowRight: () => P.seek(P.time + 5), ArrowLeft: () => P.seek(P.time - 5), Home: () => P.seek(0), c: () => Sub.toggle(), ArrowUp: () => setVolume(video.volume + 0.05), ArrowDown: () => setVolume(video.volume - 0.05), m: () => $('mute').click(), ',': () => frame(-1), '.': () => frame(1), l: () => $('loop').click(), s: () => $('snap').click(), t: () => T.on || startTrim(), d: () => V.item?.link && $('dlBtn').click(), i: () => (T.on ? $('setIn') : $('infoBtn')).click(), o: () => T.on && $('setOut').click() };
+    const m = { ' ': () => P.toggle(), ArrowRight: () => P.seek(P.time + 5), ArrowLeft: () => P.seek(P.time - 5), Home: () => P.seek(0), c: () => Sub.toggle(), ArrowUp: () => setVolume(video.volume + 0.05), ArrowDown: () => setVolume(video.volume - 0.05), m: () => $('mute').click(), ',': () => frame(-1), '.': () => frame(1), l: () => $('loop').click(), s: () => $('snap').click(), t: () => T.on || startTrim(), d: () => V.item?.link && !V.item.stream && $('dlBtn').click(), i: () => (T.on ? $('setIn') : $('infoBtn')).click(), o: () => T.on && $('setOut').click() };
     if (m[k]) go(m[k]);
   }
 });

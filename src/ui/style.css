@@ -123,7 +123,7 @@ select { height: 36px; border-radius: 8px; border: 1px solid var(--line); backgr
 input[type=range] { appearance: none; height: 20px; background: transparent; margin: 0; cursor: pointer; --p: 0%; }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), #ffffff38 var(--p)); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; }
-.seek { position: relative; padding: 0 4px; } #seek { width: 100%; }
+.seek { position: relative; padding: 0 4px; } #seek { width: 100%; } #seek:disabled { opacity: .35; pointer-events: none; }
 #seekTip { position: absolute; bottom: 24px; transform: translateX(-50%); background: #000c; padding: 2px 8px; border-radius: 6px; font-size: 12.5px; pointer-events: none; font-variant-numeric: tabular-nums; }
 #vol { width: 84px; }
 .fs .dock { position: absolute; inset: auto 0 0; background: linear-gradient(transparent, #000c); padding-top: 30px; }

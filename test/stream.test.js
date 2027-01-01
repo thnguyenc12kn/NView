@@ -1,0 +1,35 @@
+// Link kiểu VLC. Chạy: TOOLS=<thư mục có mediamtx> SHOTS=<nơi lưu ảnh> xvfb-run node test/stream.test.js
+const { _electron } = require('playwright'), { spawn, spawnSync } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os'), assert = require('assert'), media = require('../src/main/media');
+const root = path.join(__dirname, '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nv-stream-')), kids = new Set();
+media.init({ packaged: false, root, cache: path.join(tmp, 'c') });
+const run = (cmd, args, env) => { const c = spawn(cmd, args, { stdio: 'ignore', env: { ...process.env, ...env } }); kids.add(c); c.on('exit', () => kids.delete(c)); return c; };
+const send = (...out) => run(media.bins().ffmpeg, ['-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25', '-f', 'lavfi', '-i', 'sine=440', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', ...out], media.bins().env);
+const server = (name, yml) => { const f = path.join(tmp, name + '.yml'); fs.writeFileSync(f, yml); return run(path.join(process.env.TOOLS, 'mediamtx'), [f]); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let bad = 0;
+(async () => {
+  const off = 'hls: no\nwebrtc: no\n';
+  server('a', `${off}rtspAddress: :18554\nrtspTransports: [tcp]\nrtmpAddress: :11935\nsrtAddress: :18890\npaths: {all_others: {}}\n`);
+  server('b', `${off}rtmp: no\nsrt: no\nrtspAddress: :28554\nrtspTransports: [udp]\nrtpAddress: :28000\nrtcpAddress: :28001\npaths: {all_others: {}}\n`);
+  await sleep(700);
+  let cam = send('-f', 'rtsp', '-rtsp_transport', 'tcp', 'rtsp://127.0.0.1:18554/cam'); send('-f', 'rtsp', '-rtsp_transport', 'udp', 'rtsp://127.0.0.1:28554/cam');
+  send('-f', 'mpegts', 'udp://127.0.0.1:12341?pkt_size=1316'); send('-f', 'rtp_mpegts', 'rtp://127.0.0.1:12350');
+  await sleep(1200);
+  const app = await _electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', root], env: { ...process.env, N_DATA: path.join(tmp, 'data') } });
+  const p = await app.firstWindow(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => { bad++; console.log('LỖI JS', e.message); });
+  const t = async (n, f) => { const s = Date.now(); try { await f(); console.log('ok  ', n, ((Date.now() - s) / 1000).toFixed(1) + 's'); } catch (e) { bad++; console.log('LỖI ', n, '-', e.message.slice(0, 300)); await p.screenshot({ path: path.join(process.env.SHOTS, 'loi-stream.png') }); } };
+  const wait = (f, a, ms = 14000) => p.waitForFunction(f, a, { timeout: ms });
+  const go = async (u) => { await p.evaluate(() => { if (page === 'viewer') closeViewer(); }); await p.keyboard.press('Control+l'); await p.fill('#linkUrl', u); assert(await p.evaluate(() => $('linkSave').hidden && $('linkGo').textContent.includes('Xem'))); await p.keyboard.press('Enter'); };
+  const playing = async () => { await wait(() => page === 'viewer' && P.time > 0.3 && !video.paused && video.videoWidth === 640 && $('fail').hidden); const a = await p.evaluate(() => P.time); await sleep(2000); const d = await p.evaluate(() => P.time) - a; assert(d > 1.4, `2 giây chỉ chạy được ${d.toFixed(1)}`); };
+  await p.waitForSelector('#home:not([hidden])');
+  for (const [n, u] of [['rtsp qua TCP', 'rtsp://127.0.0.1:18554/cam'], ['rtsp qua UDP', 'rtsp://ten:mat-khau@127.0.0.1:28554/cam'], ['udp kiểu VLC', 'udp://@:12341'], ['rtp', 'rtp://@127.0.0.1:12350'], ['rtmp', 'rtmp://127.0.0.1:11935/cam'], ['srt', 'srt://127.0.0.1:18890?streamid=read:cam']]) await t(n, async () => { await go(u); await playing(); });
+  await t('không lộ mật khẩu, ẩn nút tải', async () => { await go('rtsp://ten:mat-khau@127.0.0.1:18554/cam'); await playing(); await p.keyboard.press('i'); assert(!/mat-khau/.test(await p.evaluate(() => document.body.innerText))); assert(await p.evaluate(() => $('dlBtn').hidden && $('webBtn').hidden)); await p.screenshot({ path: path.join(process.env.SHOTS, 'rtsp.png') }); });
+  await t('kênh trực tiếp không tua', async () => { const a = await p.evaluate(() => [$('time').textContent, $('seek').disabled, P.nth]); assert.deepEqual(a.slice(0, 2), ['Trực tiếp', true]); await p.keyboard.press('ArrowRight'); await p.keyboard.press('Home'); await sleep(500); assert.equal(await p.evaluate(() => P.nth), a[2]); await playing(); });
+  await t('dừng rồi phát lại', async () => { await p.evaluate(() => P.toggle()); await sleep(1500); await p.evaluate(() => P.toggle()); await wait(() => P.time < 1.2); await playing(); });
+  await t('kênh ngắt rồi có lại: báo lỗi, mở lại được', async () => { cam.kill('SIGKILL'); await wait(() => !$('fail').hidden && /Không kết nối/.test($('fail').textContent), null, 30000); cam = send('-f', 'rtsp', '-rtsp_transport', 'tcp', 'rtsp://127.0.0.1:18554/cam'); await sleep(1500); await go('rtsp://127.0.0.1:18554/cam'); await playing(); });
+  await t('link chết thì báo lỗi', async () => { for (const u of ['rtsp://127.0.0.1:9/x', 'udp://@:12999']) { await go(u); await wait(() => !$('fail').hidden && /Không kết nối/.test($('fail').textContent), null, 21000); } });
+  await t('đóng là dừng hẳn', async () => { await go('udp://@:12341'); await playing(); await p.keyboard.press('Escape'); await sleep(600); assert.equal(spawnSync('pgrep', ['-af', 'ffmpeg-linux/bin/ffmpeg.*-f mp4 pipe:1']).stdout.toString(), ''); });
+  const log = path.join(tmp, 'data/nhat-ky.txt'); assert(!fs.existsSync(log) || !/mat-khau/.test(fs.readFileSync(log, 'utf8')));
+  await app.close(); kids.forEach((c) => c.kill('SIGKILL')); fs.rmSync(tmp, { recursive: true, force: true }); console.log(bad ? `${bad} lỗi` : 'Tất cả đạt'); process.exit(bad ? 1 : 0);
+})().catch((e) => { console.log('LỖI ', e.message); kids.forEach((c) => c.kill('SIGKILL')); process.exit(1); });

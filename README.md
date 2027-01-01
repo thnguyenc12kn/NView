@@ -22,7 +22,7 @@ Khi có bản mới, NView hiện nút **Cập nhật**. Muốn gỡ thì vào *
 - **Cắt nhanh:** lấy một đoạn, giữ nguyên chất lượng, hoặc chính xác từng khung hình.
 - **Chỉnh video:** kéo thả trên dải thời gian để cắt, chia đôi, ghép, đổi thứ tự; đổi tốc độ, âm lượng, xoay, lật, phóng to và dời hình; hoàn tác được. Ghép được các video khác cỡ và khác định dạng.
 - **YouTube trong ứng dụng:** lướt, tìm, xem như trên trang web và tải video đang xem về máy.
-- **Mở link:** xem hoặc tải video từ YouTube, Facebook, TikTok và nhiều trang khác. Tải chạy ngầm.
+- **Mở link:** xem hoặc tải video từ YouTube, Facebook, TikTok và nhiều trang khác. Tải chạy ngầm. Xem được link phát trực tiếp kiểu VLC: .m3u8, rtsp, rtmp, udp, rtp, srt.
 
 Chỉ tải video của bạn hoặc video bạn được phép dùng.
 

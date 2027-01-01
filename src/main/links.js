@@ -150,6 +150,17 @@ function check(url) {
   if (!u || !/^https?:$/.test(u.protocol)) throw new Error('Link không hợp lệ. Link cần bắt đầu bằng https://');
   return tidy(u);
 }
+// Link phát trực tiếp kiểu VLC, FFmpeg đọc thẳng. Trả về null nếu không phải.
+const STREAM = /^(rtsps?|rtmps?|udp|rtp|srt):\/\/([^\s/]+)(\/\S*)?$/i;
+function streamOf(link) {
+  const m = STREAM.exec(link.trim());
+  if (!m) return null;
+  const kind = m[1].toLowerCase(), host = m[2].replace(/^.*@/, ''); // bỏ tên và mật khẩu khỏi phần hiện ra
+  // VLC viết udp://@:1234 để nghe ở cổng 1234 trên máy này
+  const url = /^(udp|rtp)$/.test(kind) ? `${kind}://${host.replace(/^:/, '0.0.0.0:')}${m[3] || ''}` : link.trim();
+  const args = { rtsp: ['-rtsp_flags', 'prefer_tcp', '-timeout', '10000000'], udp: ['-timeout', '10000000', '-fifo_size', '100000', '-overrun_nonfatal', '1'], rtp: ['-listen_timeout', '10'], srt: ['-connect_timeout', '10000'], rtmp: ['-rw_timeout', '10000000'] }[kind.replace(/^(rtsp|rtmp)s$/, '$1')];
+  return { url, args: [...args, '-analyzeduration', '2000000'], kind, title: host.replace(/^:/, 'Cổng ') };
+}
 // Link YouTube chép từ thanh địa chỉ hay kèm danh sách phát và tham số thừa; chỉ giữ mã video.
 function tidy(u) {
   const host = u.hostname.replace(/^(www|m|music)\./, '');
@@ -234,7 +245,7 @@ function log(text) {
   const f = path.join(dir, '../nhat-ky.txt');
   try {
     if (fs.existsSync(f) && fs.statSync(f).size > 2e5) fs.rmSync(f);
-    fs.appendFileSync(f, `${new Date().toISOString()} ${text.replace(/https?:\/\/\S+/g, '<link>').slice(0, 600)}\n`);
+    fs.appendFileSync(f, `${new Date().toISOString()} ${text.replace(/[a-z]+:\/\/\S+/gi, '<link>').slice(0, 600)}\n`);
   } catch { /* bỏ qua */ }
 }
 
@@ -279,6 +290,13 @@ async function loadSub(id, n) {
 }
 
 async function open(link, status) {
+  const s = streamOf(link);
+  if (s) return view(async () => {
+    const id = crypto.randomBytes(8).toString('hex'), info = { duration: 0, fps: 30, width: 0, height: 0, vcodec: '', acodec: null, hasAudio: true, hdr: false, bitrate: 0, direct: false };
+    if (opened.size > 50) opened.clear();
+    opened.set(id, { inputs: [], feed: [{ url: s.url, args: s.args }], info, subs: [] });
+    return { id, page: '', stream: true, title: s.title, site: `Phát trực tiếp (${s.kind})`, author: '', info, subs: [] };
+  });
   const url = check(link);
   return view(async (t) => {
     await prepare(status);

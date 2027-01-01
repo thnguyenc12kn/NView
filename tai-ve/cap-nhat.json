@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "electron": "45.8.2",
-  "sha256": "5d2618b161590919ec49d2fa624f1289b72b5276a56ece2c552360cdef887fc3",
-  "notes": "Bỏ nút YouTube tài khoản cho gọn."
+  "sha256": "4a9be9bd6ebee48f5569fd73ba3488071f006b5072cbf064bc166d1ab68e8d1d",
+  "notes": "Mở được link phát trực tiếp kiểu VLC: rtsp, rtmp, udp, rtp, srt."
 }
