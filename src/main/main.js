@@ -108,6 +108,19 @@ async function listFolder(folder) {
   return { folder, name: path.basename(folder) || folder, parent: parent === folder ? null : parent, folders, items };
 }
 
+// Ảnh trong các thư mục con, lần lượt từng thư mục. Dừng ở 5000 ảnh hoặc sau 6 giây để không bắt chờ.
+async function imagesUnder(folder) {
+  const out = [], end = Date.now() + 6000;
+  const walk = async (dir, depth) => {
+    const l = await listFolder(dir).catch(() => null);
+    if (!l) return;
+    if (depth) for (const i of l.items) if (i.kind === 'image') out.push({ ...i, folder: path.relative(folder, dir).split(path.sep).join(' / ') });
+    for (const f of l.folders) { if (out.length >= 5000 || depth > 7 || Date.now() > end) return; await walk(f.path, depth + 1); }
+  };
+  await walk(folder, 0);
+  return out.slice(0, 5000);
+}
+
 // Đường dẫn được mở từ Explorer, kéo thả hoặc hộp thoại
 async function resolveOpen(paths) {
   const found = [];
@@ -181,6 +194,7 @@ const api = {
   awake: (on) => { if (awake !== null) powerSaveBlocker.stop(awake); awake = on ? powerSaveBlocker.start('prevent-display-sleep') : null; },
   settings: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; saveSettings(patch); },
   list: async (folder) => { const l = await listFolder(folder); remember(folder); return l; },
+  imagesUnder,
   open: (paths) => resolveOpen(paths),
   pickFolder: async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });

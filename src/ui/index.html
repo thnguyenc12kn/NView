@@ -46,7 +46,7 @@
       <select id="sort" aria-label="Sắp xếp">
         <option value="name">Theo tên</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="big">Lớn nhất</option>
       </select>
-      <button class="btn quiet" id="libSlide" data-icon="presentation" title="Chiếu lần lượt các ảnh, hoặc những ảnh đang chọn">Trình chiếu</button>
+      <button class="btn quiet" id="libSlide" data-icon="presentation" title="Chiếu hết ảnh ở đây rồi tới từng thư mục con. Đang chọn ảnh nào thì chỉ chiếu ảnh đó.">Trình chiếu</button>
       <button class="ib" id="openFolder" data-icon="folder-open" title="Mở thư mục khác (Ctrl+O)"></button>
       <button class="ib" id="openFiles" data-icon="file-plus" title="Mở tệp"></button>
     </div>
@@ -80,7 +80,8 @@
 
 <main id="viewer" class="page dark" hidden>
   <div id="stage">
-    <img id="photo" alt="" draggable="false">
+    <div id="pbox" class="pbox"><div><img id="photo" alt="" draggable="false"></div></div>
+    <div id="slideName" hidden></div>
     <video id="video" playsinline></video>
     <div id="cue"></div>
     <div id="spinner" hidden></div>
@@ -115,6 +116,7 @@
       <i></i>
       <button class="ib" id="slide" data-icon="presentation" title="Trình chiếu (F5)"></button>
       <select id="slideSec" title="Thời gian mỗi ảnh khi trình chiếu" aria-label="Thời gian mỗi ảnh"><option value="2">2 giây</option><option value="4">4 giây</option><option value="7">7 giây</option><option value="15">15 giây</option></select>
+      <select id="slideFx" title="Kiểu chuyển ảnh khi trình chiếu" aria-label="Kiểu chuyển ảnh"><option value="fade">Mờ dần</option><option value="drift">Trôi chậm</option><option value="push">Trượt ngang</option><option value="rise">Trượt lên</option><option value="zoom">Phóng to</option><option value="wipe">Kéo màn</option><option value="circle">Mở tròn</option><option value="blur">Nhoè</option><option value="flip">Lật</option><option value="random">Ngẫu nhiên</option><option value="none">Không hiệu ứng</option></select>
       <button class="ib" id="fsImg" data-icon="maximize" title="Toàn màn hình (F)"></button>
     </div>
   </footer>

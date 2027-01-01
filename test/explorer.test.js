@@ -36,7 +36,7 @@ const t = async (n, f) => { const s = Date.now(); try { await f(); console.log('
   await t('trình chiếu từ thư viện', async () => {
     await p.screenshot(shot('ex-thuvien')); await p.evaluate(() => { $('slideSec').value = '2'; $('slideSec').onchange({ target: $('slideSec') }); });
     await p.click('#libSlide'); await wait(() => V.slide && V.fs && photo.naturalWidth && V.items.every((i) => i.kind === 'image')); assert(await asleep());
-    const s = Date.now(); await wait(() => V.i === 1); assert(Date.now() - s > 1200); await wait(() => photo.style.visibility === ''); await p.waitForTimeout(250); await p.screenshot(shot('ex-chieu')); await wait(() => V.i === 2); await p.waitForTimeout(900); assert(await p.evaluate(() => document.querySelectorAll('.ghost').length === 0));
+    const s = Date.now(); await wait(() => V.i === 1); assert(Date.now() - s > 1200); await wait(() => photo.style.visibility === ''); await p.waitForTimeout(250); await p.screenshot(shot('ex-chieu')); await wait(() => V.i === 2); await p.waitForTimeout(300); await wait(() => !document.querySelector('.ghost'), null, 1400);
   });
   await t('Space tạm dừng, chiếu tiếp; Esc về thư viện', async () => {
     await p.keyboard.press('Space'); const i = await p.evaluate(() => V.i); await p.waitForTimeout(2600); assert.equal(await p.evaluate(() => V.i), i); await p.keyboard.press('Space'); await wait((x) => V.i !== x, i);
@@ -45,6 +45,26 @@ const t = async (n, f) => { const s = Date.now(); try { await f(); console.log('
   await t('chiếu những ảnh đang chọn, tệp hỏng không làm kẹt', async () => {
     const want = await p.evaluate(() => { const a = lib.view.filter((i) => i.kind === 'image' && /Hỏng|Ảnh jpg|Ảnh png/.test(i.name)); a.forEach((i) => lib.sel.add(i)); renderSel(); return a.length; }); assert(want >= 2);
     await p.click('#libSlide'); await wait((n) => V.slide && V.items.length === n, want); await p.evaluate(() => { window.seenI = new Set(); window.tick = setInterval(() => seenI.add(V.i), 100); }); await wait((n) => seenI.size === n, want, 15000); await p.keyboard.press('Escape'); await wait(() => page === 'library'); await p.evaluate(() => clearInterval(tick));
+  });
+  await t('mọi kiểu chuyển ảnh, không để sót gì', async () => {
+    const alb = path.join(tmp, 'Album'), jpg = path.join(dir, 'Ảnh jpg.jpg'), dọc = path.join(dir, 'Hoàng hôn dọc.jpg');
+    for (const [f, n] of [['', 2], ['Đà Lạt', 2], ['Đà Lạt/Ngày 2', 1], ['Huế', 2], ['Trống', 0]]) { fs.mkdirSync(path.join(alb, f), { recursive: true }); for (let i = 0; i < n; i++) fs.copyFileSync(i % 2 ? dọc : jpg, path.join(alb, f, `a${i}.jpg`)); }
+    await p.evaluate((f) => api.open([f]).then(handleOpen), alb); await wait(() => lib.list.name === 'Album'); await p.evaluate(() => { S.slideSec = 15; S.slideFx = 'fade'; });
+    await p.click('#libSlide'); await wait(() => V.slide && photo.naturalWidth && photo.style.visibility === '');
+    assert.deepEqual(await p.evaluate(() => V.items.map((i) => i.folder)), ['Album', 'Album', 'Đà Lạt', 'Đà Lạt', 'Đà Lạt / Ngày 2', 'Huế', 'Huế']);
+    for (const fx of ['fade', 'drift', 'push', 'rise', 'zoom', 'wipe', 'circle', 'blur', 'flip', 'random', 'none']) {
+      const i = await p.evaluate((x) => { S.slideFx = x; const k = V.i; step(1); return k; }, fx);
+      await wait((k) => V.i !== k && photo.style.visibility === '', i); await p.waitForTimeout(330);
+      const run = await p.evaluate(() => [pbox.getAnimations().length, document.querySelectorAll('.ghost').length]); assert.deepEqual(run, fx === 'none' ? [0, 0] : [1, 1], `${fx}: ${run}`);
+      await p.screenshot(shot('fx-' + fx)); await wait(() => !pbox.getAnimations().length && !document.querySelector('.ghost') && !pbox.style.background);
+      assert.equal(await p.evaluate(() => inner.getAnimations().length), (await p.evaluate(() => lastFx)) === 'drift' ? 1 : 0, fx);
+    }
+  });
+  await t('hiện tên thư mục khi sang thư mục mới; bấm nhanh không kẹt', async () => {
+    await p.evaluate(() => { S.slideFx = 'push'; load(1); }); await wait(() => V.i === 1 && photo.style.visibility === ''); await p.keyboard.press('ArrowRight'); await wait(() => !$('slideName').hidden && $('slideName').textContent === 'Đà Lạt'); await p.screenshot(shot('ex-ten'));
+    for (let k = 0; k < 12; k++) { await p.keyboard.press('ArrowRight'); await p.waitForTimeout(40); } await p.waitForTimeout(1300); assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.ghost').length, pbox.getAnimations().length, photo.style.visibility, $('spinner').hidden]), [0, 0, '', true]);
+    await p.evaluate(() => { S.slideFx = 'drift'; step(1); }); await p.waitForTimeout(600); await p.keyboard.press('Space'); await p.waitForTimeout(150); const at = () => p.evaluate(() => getComputedStyle(inner).transform), a = await at(); await p.waitForTimeout(400); assert.equal(await at(), a); await p.keyboard.press('Escape');
+    await wait(() => page === 'library' && !inner.getAnimations().length && $('slideName').hidden); await p.waitForTimeout(300); await p.evaluate(() => { S.slideSec = 2; });
   });
   await t('F5 khi xem ảnh, Esc ở lại ảnh', async () => { await p.evaluate((f) => api.open([f]).then(handleOpen), files[0]); await wait(() => photo.naturalWidth && photo.style.visibility === ''); await p.keyboard.press('F5'); await wait(() => V.slide && V.fs); await p.keyboard.press('Escape'); await wait(() => !V.slide && !V.fs); assert.equal(await p.evaluate(() => page), 'viewer'); await p.screenshot(shot('ex-anh')); });
   await t('hộp mở mặc định', async () => { await p.keyboard.press('Escape'); await p.click('#brand'); await p.click('#defOpen'); await p.waitForSelector('#defBox[open]'); assert(await p.evaluate(() => $('menuOn').checked && $('menuOn').disabled)); await p.evaluate(() => { $('menuOn').disabled = false; }); await p.screenshot(shot('ex-macdinh')); await p.click('#defGo'); await wait(() => /đã cài trên Windows/.test($('toast').textContent)); await p.click('#defClose'); });

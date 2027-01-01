@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
+  "version": "1.7.1",
   "electron": "45.8.2",
-  "sha256": "dc14b5a43772e1f12ca7659b895e102b1aeec45c063bdb0b16bb5d6192e720f0",
-  "notes": "Thêm nút Trình chiếu, mục Xem bằng NView khi bấm chuột phải, và chọn NView làm ứng dụng mặc định."
+  "sha256": "7fc4fb838266bb7f253a198f0c690aec923eba6a29280d4cae7b749ac3353a00",
+  "notes": "Thêm 9 kiểu chuyển ảnh khi trình chiếu, và chiếu lần lượt từng thư mục con."
 }

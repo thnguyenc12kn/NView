@@ -94,9 +94,10 @@ select { height: 36px; border-radius: 8px; border: 1px solid var(--line); backgr
 #viewer { background: #0e0f11; }
 #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 #photo { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; }
-/* Ảnh cũ nằm dưới, ảnh mới hiện dần lên */
-.sliding #photo { animation: appear .7s; } @keyframes appear { from { opacity: 0; } }
-.ghost { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; animation: vanish .7s forwards; animation-play-state: paused; } .ghost.out { animation-play-state: running; } @keyframes vanish { to { opacity: 0; } }
+/* pbox chạy hiệu ứng chuyển ảnh, lớp trong chạy trôi chậm; ảnh cũ là bản sao nằm dưới */
+.pbox, .pbox > div { position: absolute; inset: 0; pointer-events: none; } .pbox img { pointer-events: auto; }
+.ghost img { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; }
+#slideName { position: absolute; left: 32px; bottom: 32px; padding: 8px 14px; border-radius: 8px; background: #000a; color: #fff; font-size: 17px; font-weight: 600; pointer-events: none; }
 #photo.grab { cursor: grab; } #photo.grabbing { cursor: grabbing; }
 #video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bar.over { position: absolute; inset: 0 0 auto; background: linear-gradient(#000c, #0006 60%, transparent); text-shadow: 0 1px 3px #000a; }
@@ -186,7 +187,7 @@ progress { appearance: none; width: 100%; height: 6px; } progress::-webkit-progr
 #drop { position: fixed; inset: 0; z-index: 9; background: #000a; padding: 24px; pointer-events: none; }
 #drop div { height: 100%; display: grid; place-items: center; border: 3px dashed #fff; border-radius: 18px; color: #fff; font-size: 24px; font-weight: 600; }
 @media (max-width: 1080px) { #trimBar .btn.quiet svg, #videoBar .btn.quiet svg { display: none; } #trimBar .btn { padding: 0 9px; } .search input { width: 90px; } .tc input { width: 78px; } #tLen { margin: 0 4px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } .ghost { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* Mở link */
 #link { width: 500px; }

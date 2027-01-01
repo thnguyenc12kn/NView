@@ -17,7 +17,7 @@ Khi có bản mới, NView hiện nút **Cập nhật**. Muốn gỡ thì vào *
 ## Tính năng
 
 - **Ảnh:** JPG, PNG, WebP, GIF, HEIC, AVIF, TIFF, PSD, JXL, ảnh RAW và nhiều loại khác. Phóng to, xoay, lật, lưu bản sao.
-- **Trình chiếu:** chiếu cả thư mục hoặc những ảnh đang chọn, tự chọn số giây mỗi ảnh.
+- **Trình chiếu:** chiếu lần lượt từng thư mục, kể cả thư mục con, hoặc chỉ những ảnh đang chọn. Có 9 kiểu chuyển ảnh, tự chọn số giây mỗi ảnh.
 - **Menu chuột phải:** bấm chuột phải vào ảnh, video hoặc thư mục rồi chọn **Xem bằng NView**. Trên Windows 11, mục này nằm trong **Show more options**.
 - **Video:** MP4, MKV, MOV, AVI, WMV, FLV, MPG, WebM và nhiều loại khác. Chỉnh tốc độ, tua từng khung hình, chụp khung hình, nhớ chỗ đang xem.
 - **Phụ đề:** SRT, VTT, ASS và phụ đề có sẵn trong video.
