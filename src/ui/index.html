@@ -31,7 +31,7 @@
       <button class="btn" id="homeLink" data-icon="link">Mở link</button>
     </div>
     <div id="recents"></div>
-    <p class="ver"><span id="ver"></span><button id="verCheck">Kiểm tra cập nhật</button></p>
+    <p class="ver"><span id="ver"></span><button id="verCheck">Kiểm tra cập nhật</button><button id="defOpen">Mở mặc định bằng NView</button></p>
   </section>
 
   <section id="browse" hidden>
@@ -46,6 +46,7 @@
       <select id="sort" aria-label="Sắp xếp">
         <option value="name">Theo tên</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option><option value="big">Lớn nhất</option>
       </select>
+      <button class="btn quiet" id="libSlide" data-icon="presentation" title="Chiếu lần lượt các ảnh, hoặc những ảnh đang chọn">Trình chiếu</button>
       <button class="ib" id="openFolder" data-icon="folder-open" title="Mở thư mục khác (Ctrl+O)"></button>
       <button class="ib" id="openFiles" data-icon="file-plus" title="Mở tệp"></button>
     </div>
@@ -113,6 +114,7 @@
       <button class="ib" id="saveImg" data-icon="save" title="Lưu bản sao (Ctrl+S)"></button>
       <i></i>
       <button class="ib" id="slide" data-icon="presentation" title="Trình chiếu (F5)"></button>
+      <select id="slideSec" title="Thời gian mỗi ảnh khi trình chiếu" aria-label="Thời gian mỗi ảnh"><option value="2">2 giây</option><option value="4">4 giây</option><option value="7">7 giây</option><option value="15">15 giây</option></select>
       <button class="ib" id="fsImg" data-icon="maximize" title="Toàn màn hình (F)"></button>
     </div>
   </footer>
@@ -236,6 +238,10 @@
   <div class="row end"><button class="btn quiet" type="button" id="linkClose">Đóng</button><button class="btn" type="button" id="linkSave" data-icon="download">Tải về</button><button class="btn primary" id="linkGo" data-icon="search">Tìm</button></div>
 </form></dialog>
 <dialog id="upBox"><h3></h3><p></p><div class="row end"><button class="btn quiet" id="upLater">Để sau</button><button class="btn primary" id="upGo">Cập nhật</button></div></dialog>
+<dialog id="defBox"><h3>Mở ảnh và video bằng NView</h3>
+  <label class="ck2"><input type="checkbox" id="menuOn"> Hiện "Xem bằng NView" khi bấm chuột phải</label>
+  <p>Muốn bấm đúp là mở bằng NView: bấm nút dưới đây, rồi chọn NView cho loại tệp bạn hay dùng, ví dụ .jpg, .png, .mp4. Windows bắt buộc bạn tự chọn bước này.</p>
+  <div class="row end"><button class="btn quiet" id="defClose">Đóng</button><button class="btn primary" id="defGo">Chọn làm mặc định</button></div></dialog>
 <dialog id="ask"><h3></h3><p></p><div class="row end"><button class="btn" value="no">Giữ lại</button><button class="btn danger" value="yes">Xoá</button></div></dialog>
 <div id="toast" role="status"></div>
 <script src="icons.js"></script>

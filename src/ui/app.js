@@ -179,6 +179,9 @@ function handleOpen(r) {
   openList(r.list); show('library');
   if (r.open) { const i = lib.view.findIndex((x) => x.path === r.open); if (i >= 0) openViewer(lib.view, i); }
 }
+$('defOpen').onclick = () => $('defBox').showModal(); $('defClose').onclick = () => $('defBox').close();
+$('defGo').onclick = guard(() => api.defaultApps());
+$('menuOn').onchange = async (e) => { const on = e.target.checked; try { await api.setMenu(on); S.menu = on; toast(on ? 'Đã thêm vào menu chuột phải' : 'Đã bỏ khỏi menu chuột phải'); } catch (x) { e.target.checked = !on; toast(x.message); } };
 const pickFolder = guard(async () => handleOpen(await api.pickFolder()));
 const pickFiles = guard(async () => handleOpen(await api.pickFiles()));
 $('homeFolder').onclick = $('openFolder').onclick = pickFolder;
@@ -208,22 +211,23 @@ function confirmTrash(what) {
 $('ask').querySelectorAll('button').forEach((b) => { b.onclick = () => $('ask').close(b.value); });
 
 // ---------- Trình xem ----------
-const V = { items: [], i: 0, item: null, token: 0, info: null, slide: null, fs: false };
+const V = { items: [], i: 0, item: null, token: 0, info: null, slide: false, hold: false, timer: 0, fromLib: false, fs: false };
 const photo = $('photo'), video = $('video');
 const Z = { fit: 1, k: 1, x: 0, y: 0, rot: 0, flip: 1, isFit: true };
 
 function openViewer(items, i) { V.items = items; show('viewer'); load(i); }
 function closeViewer(render = true) {
-  V.token++;
+  const last = V.item; V.token++;
   stopSlide(); stopTrim(); P.unload();
   photo.removeAttribute('src'); V.item = null; clearTimeout(idleTimer); $('viewer').classList.remove('idle');
   if (V.fs) api.fullscreen(false);
-  if (render) { show('library'); [...$('grid').children][V.i]?.focus({ preventScroll: true }); [...$('grid').children][V.i]?.scrollIntoView({ block: 'nearest' }); }
+  if (render) { show('library'); const t = [...$('grid').children].find((x) => x.item === last); t?.focus({ preventScroll: true }); t?.scrollIntoView({ block: 'nearest' }); }
 }
 const busy = (on, token) => { clearTimeout(busy.t); if (on) busy.t = setTimeout(() => { if (token === V.token) $('spinner').hidden = false; }, 150); else $('spinner').hidden = true; };
 function fail(msg) { busy(false); photo.style.visibility = 'hidden'; video.hidden = true; $('fail').hidden = false; $('fail').querySelector('p').textContent = msg; }
 
 async function load(i) {
+  const ghost = V.slide && ghostOf();
   stopTrim(); P.unload();
   const token = ++V.token;
   V.i = i; const item = V.item = V.items[i]; V.info = null;
@@ -254,19 +258,19 @@ async function load(i) {
       await photo.decode().catch(() => {});
       if (token !== V.token) return;
       Object.assign(Z, { rot: 0, flip: 1, x: 0, y: 0, isFit: true });
-      photo.style.visibility = ''; busy(false); fit(); renderInfo();
+      photo.style.visibility = ''; busy(false); fit(); renderInfo(); fadeIn(ghost);
       const nx = V.items[(i + 1) % V.items.length];
       if (nx?.kind === 'image') api.image(nx.path).then((u) => { new Image().src = u; }).catch(() => {});
-      if (V.slide) V.slide = setTimeout(() => step(1), 4000);
+      slideNext(S.slideSec * 1000);
     }
   } catch (e) {
     if (token !== V.token) return;
     console.error(item.name, e.message);
     fail(`Không mở được ${item.name}. Tệp có thể bị hỏng hoặc dùng định dạng chưa hỗ trợ.`);
-    if (V.slide) V.slide = setTimeout(() => step(1), 1500);
+    dropGhost(); slideNext(1500);
   }
 }
-const step = (d) => { clearTimeout(V.slide); if (V.items.length) load((V.i + d + V.items.length) % V.items.length); };
+const step = (d) => { clearTimeout(V.timer); if (V.items.length) load((V.i + d + V.items.length) % V.items.length); };
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
 $('back').onclick = () => closeViewer();
 $('failReveal').onclick = $('revealBtn').onclick = () => api.reveal(V.item.path);
@@ -372,8 +376,36 @@ async function added(p) {
 }
 
 // Trình chiếu và toàn màn hình
-function startSlide() { V.slide = setTimeout(() => step(1), 4000); $('slide').classList.add('on'); api.fullscreen(true); }
-function stopSlide() { if (V.slide) { clearTimeout(V.slide); V.slide = null; $('slide').classList.remove('on'); } }
+function slideNext(ms) { clearTimeout(V.timer); if (V.slide && !V.hold && V.items.length > 1) V.timer = setTimeout(() => step(1), ms); }
+function startSlide(fromLib = false) {
+  if (V.items.length < 2) return toast('Cần ít nhất 2 ảnh để trình chiếu');
+  Object.assign(V, { slide: true, hold: false, fromLib }); slideNext(S.slideSec * 1000);
+  $('slide').classList.add('on'); $('stage').classList.add('sliding'); api.fullscreen(true); api.awake(true); // màn hình không tự tắt
+}
+function stopSlide() {
+  if (!V.slide) return;
+  clearTimeout(V.timer); V.slide = V.hold = false; dropGhost();
+  $('slide').classList.remove('on'); $('stage').classList.remove('sliding'); api.awake(false);
+}
+function holdSlide() { V.hold = !V.hold; toast(V.hold ? 'Tạm dừng trình chiếu. Bấm Space để chiếu tiếp.' : 'Chiếu tiếp'); slideNext(600); }
+const dropGhost = () => document.querySelectorAll('.ghost').forEach((g) => g.remove());
+function ghostOf() {
+  dropGhost();
+  if (photo.hidden || !photo.naturalWidth || photo.style.visibility) return null;
+  const g = photo.cloneNode(); g.id = ''; g.className = 'ghost'; photo.before(g);
+  return g;
+}
+function fadeIn(ghost) {
+  if (!ghost) return dropGhost();
+  photo.style.animation = 'none'; void photo.offsetWidth; photo.style.animation = '';
+  ghost.classList.add('out'); setTimeout(() => ghost.remove(), 750);
+}
+$('slideSec').onchange = (e) => { S.slideSec = +e.target.value; api.settings({ slideSec: S.slideSec }); e.target.blur(); slideNext(S.slideSec * 1000); };
+$('libSlide').onclick = () => {
+  const on = (i) => i.kind === 'image' && (lib.sel.size < 2 || lib.sel.has(i)), items = lib.view.filter(on);
+  if (items.length < 2) return toast('Cần ít nhất 2 ảnh để trình chiếu');
+  openViewer(items, 0); startSlide(true);
+};
 $('slide').onclick = () => (V.slide ? stopSlide() : startSlide());
 const toggleFs = () => api.fullscreen(!V.fs);
 $('fsImg').onclick = $('fsVid').onclick = toggleFs;
@@ -768,13 +800,13 @@ addEventListener('keydown', (e) => {
     return;
   }
   wake();
-  if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else closeViewer(); });
+  if (k === 'Escape') return go(() => { if (V.slide && V.fromLib) closeViewer(); else if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else closeViewer(); });
   if (k === 'Delete') return go(() => $('trashBtn').click());
   if (k === 'PageDown') return go(() => step(1));
   if (k === 'PageUp') return go(() => step(-1));
   if (!ctrl && (k === 'f' || k === 'F11')) return go(toggleFs);
   if (V.item?.kind === 'image') {
-    const m = { ArrowRight: () => step(1), ArrowLeft: () => step(-1), ' ': () => step(1), '+': () => zoom(Z.k * 1.3), '=': () => zoom(Z.k * 1.3), '-': () => zoom(Z.k / 1.3), 0: () => toggleZoom(), r: () => $('rotate').click(), h: () => $('flip').click(), i: () => $('infoBtn').click(), F5: () => $('slide').click() };
+    const m = { ArrowRight: () => step(1), ArrowLeft: () => step(-1), ' ': () => (V.slide ? holdSlide() : step(1)), '+': () => zoom(Z.k * 1.3), '=': () => zoom(Z.k * 1.3), '-': () => zoom(Z.k / 1.3), 0: () => toggleZoom(), r: () => $('rotate').click(), h: () => $('flip').click(), i: () => $('infoBtn').click(), F5: () => $('slide').click() };
     if (ctrl) { if (k === 'c') go(() => $('copyImg').click()); if (k === 's') go(() => $('saveImg').click()); return; }
     if (m[k]) go(m[k]);
   } else if (!ctrl) {
@@ -843,6 +875,7 @@ $('brand').onclick = guard(async () => { const b = await api.boot(); S.recents =
   const b = await api.boot();
   S = { ...b.settings, recents: b.recents };
   document.body.classList.toggle('win', b.platform === 'win32');
+  S.slideSec ||= 4; $('slideSec').value = S.slideSec; $('menuOn').checked = S.menu !== false; $('menuOn').disabled = !b.installed;
   applyTheme(); setVolume(S.volume ?? 1); segSet('filter', 'all'); segSet('tMode', 'fast');
   renderLib();
   $('ver').textContent = `Phiên bản ${b.version}`;

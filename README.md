@@ -16,7 +16,9 @@ Khi có bản mới, NView hiện nút **Cập nhật**. Muốn gỡ thì vào *
 
 ## Tính năng
 
-- **Ảnh:** JPG, PNG, WebP, GIF, HEIC, AVIF, TIFF, PSD, JXL, ảnh RAW và nhiều loại khác. Phóng to, xoay, lật, trình chiếu, lưu bản sao.
+- **Ảnh:** JPG, PNG, WebP, GIF, HEIC, AVIF, TIFF, PSD, JXL, ảnh RAW và nhiều loại khác. Phóng to, xoay, lật, lưu bản sao.
+- **Trình chiếu:** chiếu cả thư mục hoặc những ảnh đang chọn, tự chọn số giây mỗi ảnh.
+- **Menu chuột phải:** bấm chuột phải vào ảnh, video hoặc thư mục rồi chọn **Xem bằng NView**. Trên Windows 11, mục này nằm trong **Show more options**.
 - **Video:** MP4, MKV, MOV, AVI, WMV, FLV, MPG, WebM và nhiều loại khác. Chỉnh tốc độ, tua từng khung hình, chụp khung hình, nhớ chỗ đang xem.
 - **Phụ đề:** SRT, VTT, ASS và phụ đề có sẵn trong video.
 - **Cắt nhanh:** lấy một đoạn, giữ nguyên chất lượng, hoặc chính xác từng khung hình.
@@ -32,7 +34,8 @@ Chỉ tải video của bạn hoặc video bạn được phép dùng.
 | --- | --- |
 | Ctrl+O, Ctrl+L | Mở thư mục, mở link |
 | Ctrl+Y | Mở YouTube |
-| Space | Phát hoặc dừng; ảnh tiếp theo |
+| Space | Phát hoặc dừng; ảnh tiếp theo; tạm dừng trình chiếu |
+| F5 | Trình chiếu khi đang xem ảnh |
 | ← → | Ảnh trước, ảnh sau; tua 5 giây khi xem video |
 | Page Up, Page Down | Tệp trước, tệp sau |
 | F, Esc | Toàn màn hình, quay lại |
@@ -55,7 +58,7 @@ Chạy từ mã nguồn:
 
 Phát hành: tăng `version` trong `package.json`, chạy `scripts/phat-hanh.sh "Nội dung thay đổi"`, rồi đẩy lên GitHub. Thêm `FULL=1` ở trước để tạo cả bản đầy đủ trong `dist/`, tệp này quá lớn để đưa vào kho. Ứng dụng đọc `tai-ve/cap-nhat.json` để biết có bản mới.
 
-- `src/main`: đọc tệp, FFmpeg, link, phụ đề, cập nhật
+- `src/main`: đọc tệp, FFmpeg, link, phụ đề, cập nhật, menu chuột phải
 - `src/ui`: giao diện
 - `build`: bộ cài và gỡ cài đặt
 - `test`: kiểm tra tự động

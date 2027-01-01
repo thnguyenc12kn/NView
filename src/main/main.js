@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, clipboard, nativeImage, nativeTheme, Menu, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, clipboard, nativeImage, nativeTheme, Menu, net, powerSaveBlocker } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;
 const { spawn } = require('child_process');
@@ -10,6 +10,7 @@ const links = require('./links');
 const subs = require('./subs');
 const update = require('./update');
 const tube = require('./tube');
+const explorer = require('./explorer');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 app.setPath('userData', process.env.N_DATA || path.join(app.getPath('appData'), 'NView'));
@@ -123,6 +124,7 @@ async function resolveOpen(paths) {
   if (files.length > 1) return { list: { folder: null, name: `${files.length} tệp đã chọn`, parent: folder, folders: [], items: await Promise.all(files.map((f) => describe(f.p))) } };
   return { list: await listFolder(folder), open: files[0].p };
 }
+const first = () => { batchAt = Date.now(); batch = [...new Set([...argPaths(process.argv).map((p) => path.resolve(p)), ...batch])]; return resolveOpen(batch); };
 const argPaths = (argv) => argv.slice(1).filter((a) => !a.startsWith('-') && a !== '.' && path.resolve(a) !== app.getAppPath());
 
 const filters = [
@@ -150,9 +152,33 @@ async function runJob(fn) {
   try { return await fn(progress); } finally { if (!win.isDestroyed()) win.setProgressBar(-1); }
 }
 
-let booted = 0;
+// Ghi vào Windows, chỉ khi bản cài thật và nội dung có thay đổi
+const installed = () => app.isPackaged && process.platform === 'win32';
+async function setMenu(menu, force) {
+  const exe = process.execPath, mark = explorer.stamp(exe, media.exts, menu);
+  if (!installed()) { if (force) throw new Error('Chỉ dùng được khi NView đã cài trên Windows.'); return; }
+  if (!force && settings.explorer === mark) return;
+  await explorer.register(app.getPath('userData'), exe, path.join(app.getAppPath(), 'src/ui/icon.ico'), media.exts, menu);
+  saveSettings({ menu, explorer: mark });
+}
+
+// Chọn nhiều tệp rồi bấm "Xem bằng NView" thì Windows gọi riêng từng tệp; gom lại thành một lần mở
+let batch = [], batchAt = 0, batchTimer;
+function openLater(paths) {
+  if (!paths.length) return;
+  if (booted && Date.now() - batchAt > 1000) batch = [];
+  batch.push(...paths.filter((p) => !batch.includes(p))); batchAt = Date.now();
+  clearTimeout(batchTimer);
+  if (booted) batchTimer = setTimeout(async () => { const r = await resolveOpen(batch).catch(() => null); if (r && !win.isDestroyed()) win.webContents.send('open', r); }, 250);
+}
+
+let booted = 0, awake = null;
 const api = {
-  boot: async () => ({ version: app.getVersion(), settings, recents: settings.recents.filter((r) => fs.existsSync(r)), initial: booted++ ? null : await resolveOpen(argPaths(process.argv)), platform: process.platform }),
+  boot: async () => ({ version: app.getVersion(), settings, recents: settings.recents.filter((r) => fs.existsSync(r)), initial: booted++ ? null : await first(), platform: process.platform, installed: installed() }),
+  setMenu: (on) => setMenu(!!on, true),
+  // Windows không cho ứng dụng tự đặt mình làm mặc định, chỉ mở được đúng trang để người dùng chọn
+  defaultApps: () => { if (process.platform !== 'win32') throw new Error('Chỉ dùng được khi NView đã cài trên Windows.'); return shell.openExternal('ms-settings:defaultapps?registeredAppUser=NView'); },
+  awake: (on) => { if (awake !== null) powerSaveBlocker.stop(awake); awake = on ? powerSaveBlocker.start('prevent-display-sleep') : null; },
   settings: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; saveSettings(patch); },
   list: async (folder) => { const l = await listFolder(folder); remember(folder); return l; },
   open: (paths) => resolveOpen(paths),
@@ -291,12 +317,11 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '../ui/index.html'));
 }
 
-app.on('second-instance', async (_e, argv, cwd) => {
-  if (!win) return;
+app.on('second-instance', (_e, argv, cwd) => {
+  openLater(argPaths(argv).map((p) => path.resolve(cwd, p)));
+  if (!win || !booted) return;
   if (win.isMinimized()) win.restore();
   win.focus();
-  const r = await resolveOpen(argPaths(argv).map((p) => path.resolve(cwd, p))).catch(() => null);
-  if (r) win.webContents.send('open', r);
 });
 
 app.whenReady().then(() => {
@@ -308,6 +333,7 @@ app.whenReady().then(() => {
   protocol.handle('media', serve);
   Menu.setApplicationMenu(null);
   createWindow();
+  setMenu(settings.menu !== false).catch((e) => console.error('explorer', e.message));
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => { for (const c of lives) c.kill('SIGKILL'); });

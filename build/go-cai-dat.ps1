@@ -9,6 +9,9 @@ Get-Process NView | Where-Object { $_.Path -like "$target\*" } | Stop-Process -F
 Start-Sleep 2
 foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { Remove-Item (Join-Path $d 'NView.lnk') -Force }
 Remove-Item 'HKCU:\Software\Classes\Applications\NView.exe' -Recurse -Force
+# Bỏ menu chuột phải và phần đăng ký ứng dụng mặc định
+$reg = Join-Path $env:APPDATA 'NView\go-dang-ky.reg'
+if (Test-Path $reg) { Start-Process reg.exe -ArgumentList 'import', ('"' + $reg + '"') -WindowStyle Hidden -Wait }
 Remove-Item $target -Recurse -Force
 Remove-Item (Join-Path $env:APPDATA 'NView') -Recurse -Force
 if (Test-Path (Join-Path $target 'NView.exe')) {
