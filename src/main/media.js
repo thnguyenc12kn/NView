@@ -374,7 +374,21 @@ function trim({ path: p, start: a, end: b, exact, out }, onProgress) {
   });
 }
 
+// Đoạn chưa chỉnh gì ngoài cắt
+const plain = (c) => (c.speed ?? 1) === 1 && (c.vol ?? 1) === 1 && !c.rot && !c.flip && (c.zoom ?? 1) === 1 && !c.x && !c.y;
+const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+// Xoay, lật, phóng to và dời hình trong khung W×H; phần ngoài khung bị cắt, phần trống là nền đen. Khớp với place() và dress() ở edit.js.
+function framing(c, info, W, H) {
+  const [w, h] = c.rot % 180 ? [info.height, info.width] : [info.width, info.height], k = Math.min(W / w, H / h) * (c.zoom || 1);
+  const sw = even(w * k), sh = even(h * k);
+  const axis = (s, S, o) => { const p = Math.min(S - 2, Math.max(2 - s, 2 * Math.round(((S - s) / 2 + (o || 0) * S) / 2))), from = Math.max(0, -p), to = Math.max(0, p); return [Math.min(s - from, S - to), from, to]; };
+  const [cw, cx, px] = axis(sw, W, c.x), [ch, cy, py] = axis(sh, H, c.y);
+  return [{ 90: 'transpose=clock', 180: 'hflip,vflip', 270: 'transpose=cclock' }[c.rot], c.flip && 'hflip', `scale=${sw}:${sh}`, 'setsar=1', 'format=yuv420p', `crop=${cw}:${ch}:${cx}:${cy}`, `pad=${W}:${H}:${px}:${py}`].filter(Boolean).join(',');
+}
+const tempo = (s) => (s === 1 ? '' : s < 0.5 ? `atempo=0.5,atempo=${s / 0.5},` : `atempo=${s},`);
+
 async function canJoinFast(clips) {
+  if (!clips.every(plain)) return false;
   const infos = await Promise.all(clips.map((c) => probe(c.path)));
   const whole = clips.every((c, i) => c.start < 0.05 && c.end > infos[i].duration - 0.05);
   return whole && infos.every((i) => i.signature === infos[0].signature) && ['h264', 'hevc', 'av1', 'vp9'].includes(infos[0].vcodec)
@@ -385,23 +399,23 @@ function join({ clips, size, out }, onProgress) {
   return withJob(async () => {
     if (clips.some((c) => same(c.path, out))) throw new Error('Không thể ghi đè lên video gốc. Hãy chọn tên khác.');
     const infos = await Promise.all(clips.map((c) => probe(c.path)));
-    const total = clips.reduce((s, c) => s + c.end - c.start, 0);
+    const total = clips.reduce((s, c) => s + (c.end - c.start) / (c.speed || 1), 0);
     const list = path.join(cacheDir, `join-${crypto.randomBytes(4).toString('hex')}.txt`);
     try {
       if (!size && await canJoinFast(clips)) {
         await fsp.writeFile(list, clips.map((c) => `file '${c.path.replace(/'/g, "'\\''")}'`).join('\n'));
         return await encode(['-f', 'concat', '-safe', '0', '-i', src(list), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart'], out, total, onProgress);
       }
-      const [W, H] = (size || [infos[0].width, infos[0].height]).map((n) => Math.max(2, Math.round(n / 2) * 2));
+      const [W, H] = (size || (clips[0].rot % 180 ? [infos[0].height, infos[0].width] : [infos[0].width, infos[0].height])).map(even);
       const fps = Math.min(60, Math.max(...infos.map((i) => i.fps)));
       const audio = infos.some((i) => i.hasAudio);
       const f = [];
       clips.forEach((c, i) => {
-        const d = (c.end - c.start).toFixed(3);
-        f.push(`[${i}:V:0]${baseFilter(infos[i])},scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${W}:${H}:-1:-1,setsar=1,fps=${fps.toFixed(3)},format=yuv420p,setpts=PTS-STARTPTS[v${i}]`);
+        const sp = c.speed || 1, d = ((c.end - c.start) / sp).toFixed(3);
+        f.push(`[${i}:V:0]${baseFilter(infos[i])},${framing(c, infos[i], W, H)},setpts=(PTS-STARTPTS)/${sp},fps=${fps.toFixed(3)}[v${i}]`);
         if (audio) {
           f.push(infos[i].hasAudio
-            ? `[${i}:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`
+            ? `[${i}:a:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,${tempo(sp)}volume=${c.vol ?? 1},apad,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`
             : `anullsrc=r=48000:cl=stereo,aformat=sample_fmts=fltp,atrim=duration=${d}[a${i}]`);
         }
       });

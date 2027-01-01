@@ -1,5 +1,5 @@
 'use strict';
-/* global api, ICONS */
+/* global api, ICONS, addClips, openMerge, editKey, seekTo, offOf */
 const $ = (id) => document.getElementById(id);
 const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const setIcon = (el, n) => { el.querySelector('svg')?.remove(); el.insertAdjacentHTML('afterbegin', icon(n)); };
@@ -159,7 +159,7 @@ function renderSel() {
   const v = [...lib.sel].filter((i) => i.kind === 'video').length;
   $('selCount').textContent = `Đã chọn ${lib.sel.size} mục`;
   $('selMerge').hidden = !v;
-  $('selMerge').lastChild.textContent = `Ghép ${v} video`;
+  $('selMerge').lastChild.textContent = v > 1 ? `Chỉnh ${v} video` : 'Chỉnh video';
 }
 function renderRecents() {
   $('recents').replaceChildren();
@@ -208,7 +208,7 @@ function confirmTrash(what) {
 $('ask').querySelectorAll('button').forEach((b) => { b.onclick = () => $('ask').close(b.value); });
 
 // ---------- Trình xem ----------
-const V = { items: [], i: 0, item: null, token: 0, info: null, slide: null, fs: false, trimClip: null };
+const V = { items: [], i: 0, item: null, token: 0, info: null, slide: null, fs: false };
 const photo = $('photo'), video = $('video');
 const Z = { fit: 1, k: 1, x: 0, y: 0, rot: 0, flip: 1, isFit: true };
 
@@ -562,12 +562,11 @@ $('subSel').onchange = guard(async (e) => {
 
 // ---------- Cắt ----------
 const T = { on: false, a: 0, b: 0, mode: 'fast' };
-async function startTrim(a, b, clip = null) {
+async function startTrim() {
   if (V.item?.link) return toast('Hãy tải video về máy rồi cắt.');
   if (!V.info?.duration) return;
-  T.on = true; T.a = a ?? 0; T.b = b ?? V.info.duration; V.trimClip = clip;
+  T.on = true; T.a = 0; T.b = V.info.duration;
   $('videoBar').hidden = true; $('trimBar').hidden = false;
-  $('tMerge').lastChild.textContent = clip ? 'Cập nhật clip' : 'Thêm vào ghép';
   paintTrim(); tick();
   const token = V.token;
   if ($('frames').dataset.for === V.item.url) return;
@@ -577,7 +576,7 @@ async function startTrim(a, b, clip = null) {
   $('frames').dataset.for = V.item.url;
   $('frames').replaceChildren(...s.map((u) => { if (!u) return el('span'); const i = el('img'); i.src = u; i.alt = ''; i.draggable = false; return i; }));
 }
-function stopTrim() { if (!T.on) return; T.on = false; V.trimClip = null; $('trimBar').hidden = true; $('videoBar').hidden = V.item?.kind !== 'video'; }
+function stopTrim() { if (!T.on) return; T.on = false; $('trimBar').hidden = true; $('videoBar').hidden = V.item?.kind !== 'video'; }
 function paintTrim() {
   const d = V.info.duration, l = (T.a / d) * 100, r = 100 - (T.b / d) * 100;
   Object.assign($('range').style, { left: `${l}%`, right: `${r}%` });
@@ -608,71 +607,8 @@ for (const [id, w] of [['tIn', 'a'], ['tOut', 'b']]) {
 }
 $('setIn').onclick = () => setEdge('a', P.time, false); $('setOut').onclick = () => setEdge('b', P.time, false);
 $('tMode').onclick = (e) => { if (e.target.dataset.v) { T.mode = e.target.dataset.v; segSet('tMode', T.mode); } };
-$('trimBtn').onclick = () => startTrim(); $('tClose').onclick = () => (V.trimClip ? openMerge() : stopTrim());
+$('trimBtn').onclick = () => startTrim(); $('tClose').onclick = stopTrim;
 $('tSave').onclick = () => { video.pause(); runJob('Đang cắt video', () => api.trim({ path: V.item.path, start: T.a, end: T.b, exact: T.mode === 'exact' })); };
-$('tMerge').onclick = () => {
-  if (V.trimClip) { Object.assign(V.trimClip, { start: T.a, end: T.b }); return openMerge(); }
-  M.clips.push({ item: V.item, info: V.info, start: T.a, end: T.b }); mergeCount(); toast(`Đã thêm vào danh sách ghép (${M.clips.length} clip)`);
-};
-$('addMerge').onclick = async () => { const n = await addClips([V.item]); if (n) toast(`Đã thêm vào danh sách ghép (${M.clips.length} clip)`); };
-
-// ---------- Ghép ----------
-const M = { clips: [] };
-function mergeCount() { $('libMerge').lastChild.textContent = M.clips.length ? `Ghép video (${M.clips.length})` : 'Ghép video'; }
-async function addClips(items) {
-  let n = 0;
-  for (const item of items) {
-    try { const info = await api.probe(item.path); if (!info.duration) throw new Error(); M.clips.push({ item, info, start: 0, end: info.duration }); n++; } catch { toast(`Không đọc được ${item.name}`); }
-  }
-  mergeCount();
-  return n;
-}
-function openMerge() { if (page === 'viewer') closeViewer(false); show('merge'); renderClips(); }
-function renderClips() {
-  mergeCount();
-  $('clips').replaceChildren(...M.clips.map((c, i) => {
-    const li = el('li', 'clip'); li.draggable = true;
-    const g = el('span', 'grip'); g.innerHTML = icon('grip-vertical');
-    const pic = el('div', 'pic'); thumb(c.item).then((r) => { if (r) pic.style.backgroundImage = `url("${r.url}")`; });
-    const tx = el('div', 'tx'), cut = c.start > 0.05 || c.end < c.info.duration - 0.05;
-    tx.append(el('b', '', c.item.name), el('small', '', `${fmt(c.end - c.start)}${cut ? `, lấy từ ${fmt(c.start)} đến ${fmt(c.end)}` : ''} · ${c.info.width}×${c.info.height}`));
-    const b = (n, title, fn, off) => { const x = el('button', 'ib'); x.innerHTML = icon(n); x.title = title; x.setAttribute('aria-label', title); x.disabled = !!off; x.onclick = fn; return x; };
-    const swap = (d) => () => { [M.clips[i], M.clips[i + d]] = [M.clips[i + d], M.clips[i]]; renderClips(); };
-    li.append(g, pic, tx,
-      b('chevron-up', 'Đưa lên', swap(-1), i === 0), b('chevron-down', 'Đưa xuống', swap(1), i === M.clips.length - 1),
-      b('scissors', 'Cắt clip này', () => editClip(c)), b('x', 'Bỏ khỏi danh sách', () => { M.clips.splice(i, 1); renderClips(); }));
-    li.ondragstart = (e) => { M.drag = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-clip', String(i)); li.classList.add('dragging'); };
-    li.ondragend = () => { M.drag = null; renderClips(); };
-    const after = (e) => { const r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
-    li.ondragover = (e) => { if (M.drag == null) return; e.preventDefault(); li.classList.toggle('after', after(e)); li.classList.toggle('before', !after(e)); };
-    li.ondragleave = () => li.classList.remove('after', 'before');
-    li.ondrop = (e) => { if (M.drag == null) return; e.preventDefault(); let to = i + (after(e) ? 1 : 0); const [x] = M.clips.splice(M.drag, 1); if (M.drag < to) to--; M.clips.splice(to, 0, x); };
-    return li;
-  }));
-  $('mTotal').textContent = fmt(M.clips.reduce((s, c) => s + c.end - c.start, 0));
-  $('mGo').disabled = M.clips.length < 2; $('mClear').hidden = !M.clips.length;
-  hint();
-}
-const payload = () => M.clips.map((c) => ({ path: c.item.path, start: c.start, end: c.end }));
-async function hint() {
-  const id = (hint.id = (hint.id || 0) + 1);
-  let t = 'Thêm ít nhất hai video để ghép.';
-  if (M.clips.length > 1) {
-    const fast = !$('mSize').value && await api.canJoinFast(payload()).catch(() => false);
-    t = fast ? 'Các video cùng định dạng nên sẽ nối thẳng, giữ nguyên chất lượng.' : 'Các video sẽ được đưa về cùng khung hình rồi xuất lại. Phần thừa có viền đen.';
-  }
-  if (id === hint.id) $('mHint').textContent = t;
-}
-function editClip(c) {
-  V.items = [c.item]; show('viewer');
-  load(0).then(() => startTrim(c.start, c.end, c)).then(() => {});
-}
-$('mSize').onchange = hint;
-$('libMerge').onclick = openMerge;
-$('mBack').onclick = () => { show('library'); renderLib(); };
-$('mAdd').onclick = guard(async () => { await addClips(await api.pickVideos()); renderClips(); });
-$('mClear').onclick = () => { M.clips = []; renderClips(); };
-$('mGo').onclick = () => runJob('Đang ghép video', () => api.join({ clips: payload(), size: $('mSize').value ? $('mSize').value.split('x').map(Number) : null }));
 
 // ---------- Hộp tiến trình ----------
 const J = { running: false };
@@ -800,7 +736,7 @@ addEventListener('drop', guard(async (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault(); $('drop').hidden = true;
   const paths = [...e.dataTransfer.files].map((f) => api.pathOf(f)).filter(Boolean);
-  if (page === 'merge') { const ds = await Promise.all(paths.map((p) => api.describe(p))); await addClips(ds.filter((d) => d.kind === 'video')); return renderClips(); }
+  if (page === 'merge') { const ds = await Promise.all(paths.map((p) => api.describe(p))); const n = await addClips(ds.filter((d) => d.kind === 'video')); if (n.length) seekTo(offOf(n[0])); return; }
   handleOpen(await api.open(paths));
 }));
 api.on('open', handleOpen);
@@ -810,6 +746,7 @@ addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range') return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, ctrl = e.ctrlKey || e.metaKey;
   const go = (fn) => { e.preventDefault(); fn(); };
+  if (page === 'merge') return editKey(k, ctrl, e.shiftKey, go);
   if (ctrl && k === 'o') return go(e.shiftKey ? pickFiles : pickFolder);
   if (ctrl && k === 'y') return go(() => openTube());
   if (page === 'tube') return;
@@ -823,7 +760,6 @@ addEventListener('keydown', (e) => {
     if (n && t) go(() => { const c = [...$('grid').children], cols = getComputedStyle($('grid')).gridTemplateColumns.split(' ').length; c[c.indexOf(t) + (Math.abs(n) === 2 ? (n / 2) * cols : n)]?.focus(); });
     return;
   }
-  if (page === 'merge') { if (k === 'Escape') go(() => $('mBack').click()); return; }
   wake();
   if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else closeViewer(); });
   if (k === 'Delete') return go(() => $('trashBtn').click());

@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.0",
   "electron": "45.8.2",
-  "sha256": "17040ba6db5dedcfbecefacec467634be4d74ffdd367407987ce17c4be81fdcb",
-  "notes": "Tải video và MP3 bắt đầu nhanh hơn. Sửa lỗi phát lại video kiểu cũ (AVI, WMV...) đôi khi báo tệp hỏng."
+  "sha256": "1a80120f643da5fadf3bc40d989c5c11bafb4cc42c88cc89bf8b4e76c16a9d96",
+  "notes": "Chỗ Chỉnh video mới: kéo thả trên dải thời gian để cắt, chia đôi, đổi chỗ; đổi tốc độ, âm lượng, xoay, lật, phóng to, hoàn tác."
 }

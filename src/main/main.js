@@ -196,7 +196,7 @@ const api = {
   },
   canJoinFast: (clips) => media.canJoinFast(clips),
   join: async (o) => {
-    const out = await askSave(path.dirname(o.clips[0].path), 'Video ghép', 'mp4', 'Video MP4');
+    const out = await askSave(path.dirname(o.clips[0].path), `${path.parse(o.clips[0].path).name} - đã chỉnh`, 'mp4', 'Video MP4');
     return out ? runJob((cb) => media.join({ ...o, out }, cb)) : { cancelled: true };
   },
   getPos: (key) => posMap().get(key) || 0,

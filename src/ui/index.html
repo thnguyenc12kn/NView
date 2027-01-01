@@ -17,7 +17,7 @@
     <button class="btn primary" id="upBtn" data-icon="download" hidden>Cập nhật</button>
     <button class="btn quiet" id="libTube" data-icon="tv" title="Mở YouTube trong NView (Ctrl+Y)">YouTube</button>
     <button class="btn quiet" id="libLink" data-icon="link" title="Xem hoặc tải video theo link (Ctrl+L)">Mở link</button>
-    <button class="btn quiet" id="libMerge" data-icon="combine">Ghép video</button>
+    <button class="btn quiet" id="libMerge" data-icon="clapperboard">Chỉnh video</button>
     <button class="ib" id="theme" data-icon="moon" title="Đổi giao diện sáng/tối"></button>
   </header>
 
@@ -57,7 +57,7 @@
     </div>
     <div id="selbar" hidden>
       <span id="selCount"></span>
-      <button class="btn" id="selMerge" data-icon="combine">Ghép video</button>
+      <button class="btn" id="selMerge" data-icon="clapperboard">Chỉnh video</button>
       <button class="btn" id="selTrash" data-icon="trash-2">Xoá</button>
       <button class="ib" id="selClear" data-icon="x" title="Bỏ chọn"></button>
     </div>
@@ -129,8 +129,8 @@
       <input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Âm lượng">
       <span class="time" id="time">0:00</span>
       <div class="drag"></div>
-      <button class="btn quiet" id="trimBtn" data-icon="scissors" title="Cắt video (T)">Cắt</button>
-      <button class="btn quiet" id="addMerge" data-icon="list-plus" title="Thêm video này vào danh sách ghép">Thêm vào ghép</button>
+      <button class="btn quiet" id="trimBtn" data-icon="scissors" title="Cắt nhanh lấy một đoạn (T)">Cắt nhanh</button>
+      <button class="btn quiet" id="addMerge" data-icon="clapperboard" title="Cắt nhiều đoạn, ghép, đổi tốc độ, xoay, phóng to">Chỉnh</button>
       <button class="ib" id="snap" data-icon="camera" title="Lưu khung hình đang xem (S)"></button>
       <button class="ib" id="loop" data-icon="repeat" title="Phát lặp (L)"></button>
       <select id="subSel" title="Phụ đề (C)" aria-label="Phụ đề"></select>
@@ -157,7 +157,7 @@
       <div class="seg" id="tMode" role="radiogroup" aria-label="Kiểu cắt">
         <button data-v="fast" class="on" title="Giữ nguyên chất lượng, xong gần như ngay. Điểm đầu có thể lệch một chút.">Nhanh</button><button data-v="exact" title="Đúng từng khung hình, cần thời gian xuất lại.">Chính xác</button>
       </div>
-      <button class="btn quiet" id="tMerge" data-icon="list-plus">Thêm vào ghép</button>
+      <button class="btn quiet" id="tMerge" data-icon="clapperboard" title="Đưa đoạn này vào chỗ chỉnh video">Chỉnh tiếp</button>
       <button class="btn primary" id="tSave" data-icon="scissors">Lưu đoạn cắt</button>
       <button class="ib" id="tClose" data-icon="x" title="Thoát chế độ cắt (Esc)"></button>
     </div>
@@ -167,30 +167,64 @@
 <main id="merge" class="page" hidden>
   <header class="bar">
     <button class="ib" id="mBack" data-icon="arrow-left" title="Quay lại (Esc)"></button>
-    <div class="title"><b>Ghép video</b></div>
+    <div class="title"><b>Chỉnh video</b></div>
+    <button class="btn quiet" id="mAdd" data-icon="plus" title="Thêm video vào cuối dải (Ctrl+O)">Thêm video</button>
     <div class="drag"></div>
     <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
   </header>
   <div class="mwrap">
-    <section>
-      <ol id="clips"></ol>
-      <button class="addclip" id="mAdd" data-icon="plus">Thêm video</button>
+    <section id="estage">
+      <div id="frame" title="Kéo để dời hình, bấm để phát hoặc dừng" hidden><video id="ev1" preload="auto"></video><video id="ev2" preload="auto"></video><div id="eBusy" hidden>Đang mở</div></div>
+      <div id="eEmpty"><p>Kéo video vào đây, hoặc chọn từ máy.</p><button class="btn primary" id="mAdd2" data-icon="plus">Thêm video</button></div>
     </section>
     <aside>
-      <h2>Xuất video</h2>
-      <label>Khung hình
-        <select id="mSize">
-          <option value="">Theo video đầu tiên</option>
-          <option value="1920x1080">Ngang 1080p</option><option value="1280x720">Ngang 720p</option><option value="3840x2160">Ngang 4K</option>
-          <option value="1080x1920">Dọc 1080p</option><option value="1080x1080">Vuông 1080</option>
-        </select>
-      </label>
-      <dl><dt>Tổng thời lượng</dt><dd id="mTotal">0:00</dd></dl>
-      <p id="mHint"></p>
-      <button class="btn primary wide" id="mGo" data-icon="combine">Ghép và lưu</button>
-      <button class="btn quiet wide" id="mClear">Xoá danh sách</button>
+      <p id="pNone" hidden>Bấm vào một đoạn trên dải để chỉnh.</p>
+      <div id="pClip" hidden>
+        <h2 id="pName"></h2>
+        <div class="two"><label>Lấy từ <input id="pIn" spellcheck="false"></label><label>Đến <input id="pOut" spellcheck="false"></label></div>
+        <label>Tốc độ <select id="pSpeed"><option value="0.25">0,25× (rất chậm)</option><option value="0.5">0,5× (chậm)</option><option value="0.75">0,75×</option><option value="1">Bình thường</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2× (nhanh)</option><option value="4">4× (rất nhanh)</option></select></label>
+        <label><span>Âm lượng <output id="pVolT"></output></span><input type="range" id="pVol" min="0" max="1" step="0.01"></label>
+        <label><span>Cỡ hình <output id="pZoomT"></output></span><input type="range" id="pZoom" min="0" max="1" step="0.005"></label>
+        <div class="two"><button class="btn" id="pFit" title="Thấy đủ hình, phần thừa là viền đen">Vừa khung</button><button class="btn" id="pFill" title="Phóng to cho hết viền đen">Lấp đầy</button></div>
+        <div class="two"><button class="btn" id="pRot" data-icon="rotate-cw">Xoay</button><button class="btn" id="pFlip" data-icon="flip-vertical-2">Lật</button></div>
+        <button class="btn quiet wide" id="pReset">Trả đoạn về ban đầu</button>
+      </div>
+      <div id="pOutBox">
+        <label>Khung hình
+          <select id="mSize">
+            <option value="">Theo video đầu tiên</option>
+            <option value="1920x1080">Ngang 1080p</option><option value="1280x720">Ngang 720p</option><option value="3840x2160">Ngang 4K</option>
+            <option value="1080x1920">Dọc 1080p (TikTok, Reels)</option><option value="1080x1080">Vuông 1080</option>
+          </select>
+        </label>
+        <dl><dt>Tổng thời lượng</dt><dd id="mTotal">0:00</dd></dl>
+        <button class="btn primary wide" id="mGo" data-icon="save" title="Lưu thành video mới (Ctrl+S)">Lưu video</button>
+        <p id="mHint"></p>
+      </div>
     </aside>
   </div>
+  <footer id="eline">
+    <div class="tools">
+      <button class="ib" id="eUndo" data-icon="undo-2" title="Hoàn tác (Ctrl+Z)"></button>
+      <button class="ib" id="eRedo" data-icon="redo-2" title="Làm lại (Ctrl+Y)"></button>
+      <i></i>
+      <button class="btn quiet" id="eSplit" data-icon="scissors" title="Cắt đôi tại vạch đỏ (S)">Cắt đôi</button>
+      <button class="ib" id="eHead" data-icon="arrow-left-to-line" title="Bỏ phần bên trái vạch đỏ (I)"></button>
+      <button class="ib" id="eTail" data-icon="arrow-right-to-line" title="Bỏ phần bên phải vạch đỏ (O)"></button>
+      <button class="ib" id="eDel" data-icon="trash-2" title="Xoá đoạn đang chọn (Delete)"></button>
+      <button class="ib" id="eDup" data-icon="copy-plus" title="Nhân đôi đoạn đang chọn (Ctrl+D)"></button>
+      <i></i>
+      <button class="ib" id="eLeft" data-icon="arrow-left" title="Chuyển đoạn sang trái (Ctrl+←)"></button>
+      <button class="ib" id="eRight" data-icon="arrow-right" title="Chuyển đoạn sang phải (Ctrl+→)"></button>
+      <div class="drag"></div>
+      <button class="ib big" id="ePlay" data-icon="play" title="Phát / dừng (Space)"></button>
+      <span class="time" id="eTime"></span>
+      <div class="drag"></div>
+      <button class="btn quiet" id="mClear">Xoá hết</button>
+      <input type="range" id="eZoom" min="0" max="1" step="0.01" value="0" title="Phóng to dải thời gian (Ctrl + lăn chuột)" aria-label="Phóng to dải thời gian">
+    </div>
+    <div id="tl"><div id="tli"><div id="ruler"></div><div id="tmark" hidden></div><div id="ehead"></div></div></div>
+  </footer>
 </main>
 
 <section id="downloads" aria-label="Video đang tải" hidden></section>
@@ -210,5 +244,6 @@
 <div id="toast" role="status"></div>
 <script src="icons.js"></script>
 <script src="app.js"></script>
+<script src="edit.js"></script>
 </body>
 </html>
