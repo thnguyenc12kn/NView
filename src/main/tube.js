@@ -1,0 +1,108 @@
+'use strict';
+// YouTube nhúng trong cửa sổ NView: một khung trình duyệt riêng, không có quyền gì với máy.
+const { WebContentsView, session, shell } = require('electron');
+
+const HOME = 'https://www.youtube.com/';
+const FIRST = 'nhạc và video hay mới nhất';
+const BAR = 48, SIDE = 374;
+const INSIDE = /(^|\.)(youtube\.com|youtu\.be)$|^(accounts|consent|gds|myaccount)\.google\.com$|^accounts\.google\.com\.vn$/;
+let win, tell, view = null, shown = false, full = false, side = false, atHome = false;
+
+const init = (w, fn) => {
+  win = w; tell = fn;
+  for (const e of ['resize', 'enter-full-screen', 'leave-full-screen']) win.on(e, layout);
+  // Nút lùi/tới của chuột
+  win.on('app-command', (_e, c) => { if (shown && c === 'browser-backward') act('back'); if (shown && c === 'browser-forward') act('forward'); });
+  win.on('closed', () => { view?.webContents.close(); view = null; });
+};
+// /sorry/ là trang Google xác minh không phải robot
+const inside = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && (INSIDE.test(x.hostname) || (/^(www\.)?google\.com$/.test(x.hostname) && x.pathname.startsWith('/sorry/'))); } catch { return false; } };
+const outside = (u) => { if (/^https?:\/\//.test(u)) shell.openExternal(u); };
+const searchUrl = (q) => `${HOME}results?search_query=${encodeURIComponent(q)}`;
+
+function videoOf(url) {
+  const u = new URL(url || HOME);
+  const id = u.pathname === '/watch' ? u.searchParams.get('v') : /^\/shorts\/([^/]+)/.exec(u.pathname)?.[1];
+  return /^[\w-]{11}$/.test(id || '') ? `https://www.youtube.com/watch?v=${id}` : null;
+}
+function state(more) {
+  if (!view) return;
+  const c = view.webContents, h = c.navigationHistory;
+  tell({ back: h.canGoBack(), forward: h.canGoForward(), video: videoOf(c.getURL()), ...more });
+}
+async function current() {
+  const c = view?.webContents, video = c && videoOf(c.getURL());
+  if (!video) return null;
+  const head = await c.executeJavaScript('document.querySelector("ytd-watch-metadata h1")?.innerText || ""').catch(() => '');
+  return { url: video, title: String(head).trim() || c.getTitle().replace(/^\(\d+\+?\)\s*/, '').replace(/ - YouTube$/, '') };
+}
+
+function layout() {
+  if (!view || !shown) return;
+  const [w, h] = win.getContentSize();
+  view.setBounds(full ? { x: 0, y: 0, width: w, height: h } : { x: 0, y: BAR, width: Math.max(0, w - (side ? SIDE : 0)), height: h - BAR });
+}
+
+function create() {
+  const ses = session.fromPartition('persist:youtube');
+  ses.setUserAgent(ses.getUserAgent().replace(/ (nview|electron)\/\S+/gi, ''), 'vi-VN,vi,en-US,en');
+  const allowed = (p) => p === 'fullscreen' || p === 'clipboard-sanitized-write';
+  ses.setPermissionRequestHandler((_w, p, done) => done(allowed(p)));
+  ses.setPermissionCheckHandler((_w, p) => allowed(p));
+  ses.on('will-download', (e) => e.preventDefault());
+  view = new WebContentsView({ webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  view.setBackgroundColor('#0f0f0f');
+  const c = view.webContents;
+  const guard = (e) => { if (e.isMainFrame !== false && !inside(e.url)) { e.preventDefault(); outside(e.url); } };
+  c.on('will-navigate', guard); c.on('will-redirect', guard);
+  c.setWindowOpenHandler(({ url }) => { if (inside(url)) c.loadURL(url).catch(() => {}); else outside(url); return { action: 'deny' }; });
+  for (const e of ['did-navigate', 'did-navigate-in-page', 'page-title-updated']) c.on(e, () => state());
+  c.on('did-start-loading', () => state({ loading: true })); c.on('did-stop-loading', () => state({ loading: false }));
+  c.on('did-navigate', () => { if (shown) view.setVisible(true); });
+  c.on('dom-ready', fillHome);
+  c.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) { view.setVisible(false); state({ error: true }); } });
+  c.on('render-process-gone', () => { view?.setVisible(false); state({ error: true }); });
+  c.on('enter-html-full-screen', () => { full = true; layout(); });
+  c.on('leave-html-full-screen', () => { full = false; layout(); });
+  win.contentView.addChildView(view);
+}
+// Chưa đăng nhập và chưa xem gì thì trang chủ YouTube trống. Khi đó mở sẵn một trang có nhiều video.
+async function fillHome() {
+  if (!atHome) return;
+  atHome = false;
+  const c = view.webContents;
+  const empty = await c.executeJavaScript(`new Promise((done) => { let n = 0; const t = setInterval(() => {
+    const nudge = document.querySelector('ytd-feed-nudge-renderer'), some = document.querySelector('ytd-rich-item-renderer a[href^="/watch"]');
+    if (nudge || some || ++n > 40) { clearInterval(t); done(!!nudge && !some); } }, 150); })`).catch(() => false);
+  if (empty && view && new URL(c.getURL()).pathname === '/') c.loadURL(searchUrl(FIRST)).catch(() => {});
+}
+function go(url) { atHome = url === HOME; view.webContents.loadURL(url).catch(() => {}); }
+
+function act(what, arg) {
+  if (what === 'hide') {
+    if (!view || !shown) return;
+    shown = false; view.setVisible(false);
+    view.webContents.executeJavaScript('document.querySelectorAll("video").forEach((v) => v.pause())').catch(() => {});
+    return;
+  }
+  if (what === 'side') { side = !!arg; layout(); return; }
+  const first = !view;
+  if (first) create();
+  const c = view.webContents, h = c.navigationHistory;
+  if (what === 'show') {
+    shown = true; layout(); view.setVisible(true); c.focus();
+    if (arg) go(searchUrl(arg)); else if (first || !c.getURL()) go(HOME); else state();
+  }
+  if (what === 'home') go(HOME);
+  if (what === 'search') go(searchUrl(arg));
+  if (what === 'back' && h.canGoBack()) h.goBack();
+  if (what === 'forward' && h.canGoForward()) h.goForward();
+  if (what === 'reload') { if (c.getURL()) c.reload(); else go(HOME); }
+}
+// Cookie của tài khoản đang đăng nhập, dạng tệp mà yt-dlp đọc được. Chưa đăng nhập thì trả về null.
+async function cookies() {
+  const all = (await session.fromPartition('persist:youtube').cookies.get({})).filter((c) => /(^|\.)youtube\.com$/.test(c.domain));
+  if (!all.some((c) => c.name === 'SAPISID' || c.name === '__Secure-3PAPISID')) return null;
+  return ['# Netscape HTTP Cookie File', ...all.map((c) => [`${c.httpOnly ? '#HttpOnly_' : ''}${c.domain}`, c.domain.startsWith('.') ? 'TRUE' : 'FALSE', c.path, c.secure ? 'TRUE' : 'FALSE', Math.floor(c.expirationDate || 0), c.name, c.value].join('\t')), ''].join('\n');
+}
+module.exports = { init, act, current, cookies };

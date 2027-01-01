@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "electron": "45.8.2",
-  "sha256": "8ce80f2ac30a5d380387f2af157fea2031f357e6bc5f7606f9f9cde54c98b20b",
-  "notes": "Tìm video YouTube theo tên: gõ tên, bấm vào kết quả để xem hoặc tải. Sửa lỗi kẹt ở Đang đọc link."
+  "sha256": "2ccd077d087b19d985b6ac03c85e86c0310d3263837829ca0dc10ee8f24e6ee5",
+  "notes": "YouTube ngay trong NView: lướt, tìm, xem, đăng nhập và tải video đang xem."
 }

@@ -27,7 +27,8 @@ let S = {};
 let page = 'library';
 function show(p) {
   page = p;
-  for (const n of ['library', 'viewer', 'merge']) $(n).hidden = n !== p;
+  for (const n of ['library', 'viewer', 'merge', 'tube']) $(n).hidden = n !== p;
+  if (p !== 'tube') api.tube('hide');
   api.overlay(p === 'viewer' || isDark());
 }
 
@@ -267,9 +268,7 @@ async function load(i) {
 }
 const step = (d) => { clearTimeout(V.slide); if (V.items.length) load((V.i + d + V.items.length) % V.items.length); };
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
-// Xem xong video tìm được thì quay lại danh sách kết quả
-function leaveViewer() { const found = V.item?.found; closeViewer(); if (found) openLinkDialog(); }
-$('back').onclick = () => leaveViewer();
+$('back').onclick = () => closeViewer();
 $('failReveal').onclick = $('revealBtn').onclick = () => api.reveal(V.item.path);
 $('trashBtn').onclick = guard(trashCurrent);
 async function trashCurrent() {
@@ -705,8 +704,7 @@ api.on('job:progress', (v) => J.running && J.progress?.(v));
 $('job').addEventListener('cancel', (e) => { if (J.running) e.preventDefault(); });
 
 // ---------- Mở link ----------
-const L = { id: 0, busy: false, query: '', hits: [] };
-const pictures = new Map();
+const L = { id: 0, busy: false };
 const isLink = (s) => /^https?:\/\/\S+$/.test(s.trim());
 // Cho phép dán link thiếu https://
 const asLink = (s) => { s = s.trim(); return /^(www\.|m\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com)\/\S+$/i.test(s) ? `https://${s}` : s; };
@@ -728,54 +726,25 @@ async function linkTask(text, fn) {
   L.busy = true; $('linkGo').disabled = $('linkSave').disabled = true; linkMsg(text, 'busy');
   try { await fn(() => id === L.id); } catch (err) { if (id === L.id) linkMsg(err.message, 'err'); } finally { if (id === L.id) { L.busy = false; $('linkGo').disabled = $('linkSave').disabled = false; } }
 }
-const watchLink = (url, found) => linkTask('Đang đọc link', async (still) => {
+const watchLink = (url) => linkTask('Đang đọc link', async (still) => {
   const r = await api.openLink(url);
   if (!still()) return;
   $('link').close();
-  openViewer([{ link: r.id, page: r.page, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '', found }], 0);
+  openViewer([{ link: r.id, page: r.page, name: r.title, site: r.site, author: r.author, subs: r.subs, info: r.info, kind: 'video', ext: '' }], 0);
 });
-const findVideos = (query, count) => linkTask('Đang tìm trên YouTube', async (still) => {
-  const hits = await api.searchVideos(query, count);
-  if (!still()) return;
-  const more = query === L.query && count > 20;
-  const grew = hits.length > L.hits.length;
-  L.query = query; L.hits = hits;
-  renderHits(hits.length >= count && count < 100 && (!more || grew) ? count + 20 : 0);
-  if (!more) $('found').scrollTop = 0;
-  linkMsg(hits.length ? '' : 'Không tìm thấy video nào. Hãy thử tên khác.');
-});
-const views = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} tỷ` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} triệu` : n >= 1e3 ? `${Math.round(n / 1e3)} nghìn` : String(n)).replace('.', ',').replace(',0 ', ' ');
-function renderHits(next) {
-  const top = $('found').scrollTop;
-  $('found').hidden = !L.hits.length; $('link').classList.toggle('wide', !!L.hits.length);
-  $('found').replaceChildren(...L.hits.map((h) => {
-    const row = el('div', 'hit'), see = el('button', 'see'), pic = el('span', 'pic'), txt = el('span', 'txt'), dl = el('button', 'ib');
-    see.type = dl.type = 'button'; see.title = h.title;
-    if (h.live || h.duration) pic.append(el('i', '', h.live ? 'Trực tiếp' : fmt(h.duration)));
-    if (!pictures.has(h.id)) pictures.set(h.id, api.videoPicture(h.id).catch(() => null));
-    pictures.get(h.id).then((src) => { if (src) { const m = el('img'); m.alt = ''; m.src = src; pic.prepend(m); } else pictures.delete(h.id); });
-    txt.append(el('b', '', h.title), el('small', '', [h.author, h.views ? `${views(h.views)} lượt xem` : ''].filter(Boolean).join(', ')));
-    see.append(pic, txt); see.onclick = () => watchLink(h.url, true);
-    dl.innerHTML = icon('download'); dl.title = 'Tải về'; dl.setAttribute('aria-label', `Tải về ${h.title}`); dl.onclick = () => saveLink(h.url, h.title);
-    row.append(see, dl);
-    return row;
-  }));
-  if (next) { const b = el('button', 'btn more', 'Xem thêm'); b.type = 'button'; b.onclick = () => findVideos(L.query, next); $('found').append(b); }
-  $('found').scrollTop = top;
-}
 $('linkForm').onsubmit = (e) => {
   e.preventDefault();
   const s = asLink($('linkUrl').value);
   if (isLink(s)) return watchLink(s);
   if (!s) return linkMsg('Hãy gõ tên video hoặc dán link.', 'err');
   if (/^[a-z]+:\/\//i.test(s)) return linkMsg('Link không hợp lệ. Link cần bắt đầu bằng https://', 'err');
-  findVideos(s, 20);
+  closeLink(); openTube(s);
 };
 // Huỷ ngay khi đóng. Sự kiện close đến trễ, có thể huỷ nhầm link vừa mở sau đó.
 function closeLink() { L.id++; if (L.busy) { L.busy = false; $('linkGo').disabled = $('linkSave').disabled = false; api.cancelLink(); } $('link').close(); }
 $('link').addEventListener('cancel', (e) => { e.preventDefault(); closeLink(); });
 $('linkClose').onclick = closeLink;
-const saveLink = guard(async (url, title) => { if (await api.saveLink(url, $('linkQ').value, title)) ($('link').open ? linkMsg : toast)($('link').open ? 'Đang tải ngầm, bạn cứ dùng tiếp' : 'Đang tải ngầm, bạn cứ xem tiếp'); });
+const saveLink = guard(async (url, title, quality = $('linkQ').value) => { if (await api.saveLink(url, quality, title)) toast('Đang tải ngầm, bạn cứ xem tiếp'); });
 
 // Danh sách tải ngầm: nút nhỏ trên thanh tiêu đề, bấm vào mới mở chi tiết
 const D = new Map();
@@ -841,6 +810,8 @@ addEventListener('keydown', (e) => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, ctrl = e.ctrlKey || e.metaKey;
   const go = (fn) => { e.preventDefault(); fn(); };
   if (ctrl && k === 'o') return go(e.shiftKey ? pickFiles : pickFolder);
+  if (ctrl && k === 'y') return go(() => openTube());
+  if (page === 'tube') return;
   if (ctrl && k === 'l') return go(() => openLinkDialog());
   if (page === 'library') {
     if (ctrl && k === 'a' && lib.list) return go(() => { lib.view.forEach((i) => lib.sel.add(i)); renderSel(); });
@@ -853,7 +824,7 @@ addEventListener('keydown', (e) => {
   }
   if (page === 'merge') { if (k === 'Escape') go(() => $('mBack').click()); return; }
   wake();
-  if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else leaveViewer(); });
+  if (k === 'Escape') return go(() => { if (V.fs) api.fullscreen(false); else if (T.on) $('tClose').click(); else closeViewer(); });
   if (k === 'Delete') return go(() => $('trashBtn').click());
   if (k === 'PageDown') return go(() => step(1));
   if (k === 'PageUp') return go(() => step(-1));
@@ -870,6 +841,31 @@ addEventListener('keydown', (e) => {
 // Nút vừa bấm không giữ phím Space/mũi tên của trình xem
 $('viewer').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });
 $('seek').onchange = (e) => e.target.blur(); $('vol').onchange = (e) => e.target.blur();
+
+// ---------- YouTube ----------
+const TOPICS = { 'Nhạc': 'nhạc trẻ hay nhất', 'Phim': 'phim lẻ hay', 'Tin tức': 'tin tức hôm nay', 'Hài': 'hài mới nhất', 'Bóng đá': 'bóng đá highlight', 'Nấu ăn': 'nấu ăn ngon', 'Thiếu nhi': 'hoạt hình thiếu nhi', 'Du lịch': 'du lịch khám phá', 'Game': 'game hay' };
+function tubeMsg(text, retry) { $('tubeMsg').querySelector('p').textContent = text; $('tRetry').hidden = !retry; }
+function openTube(query) {
+  if (document.querySelector('dialog[open]') || J.running) return;
+  if (page === 'viewer') closeViewer(false);
+  $('downloads').hidden = true;
+  if (!S.tube) { S.tube = true; api.settings({ tube: true }); }
+  tubeMsg('Đang mở YouTube'); show('tube'); api.tube('show', query);
+}
+$('topics').append(el('button', '', 'Trang chủ'), ...Object.keys(TOPICS).map((n) => el('button', '', n)));
+$('topics').onclick = (e) => { const b = e.target.closest('button'); if (b) { tubeMsg('Đang mở YouTube'); if (TOPICS[b.textContent]) api.tube('search', TOPICS[b.textContent]); else api.tube('home'); } };
+$('libTube').onclick = $('homeTube').onclick = () => openTube();
+$('tBack').onclick = () => { S.tube = false; api.settings({ tube: false }); show('library'); };
+$('tPrev').onclick = () => api.tube('back'); $('tNext').onclick = () => api.tube('forward');
+$('tReload').onclick = $('tRetry').onclick = () => { tubeMsg('Đang mở YouTube'); api.tube('reload'); };
+$('tWeb').onclick = () => api.tubeBrowse();
+$('ytSave').onclick = guard(async () => { const v = await api.tubeSave(); if (v) saveLink(v.url, v.title, v.quality); });
+api.on('tube', (s) => {
+  $('tPrev').disabled = !s.back; $('tNext').disabled = !s.forward; $('ytSave').hidden = !s.video;
+  if (s.error) tubeMsg('Không mở được YouTube. Hãy kiểm tra mạng rồi thử lại.', true);
+});
+// Danh sách tải nằm bên phải, khung YouTube thu lại nhường chỗ
+new MutationObserver(() => api.tube('side', !$('downloads').hidden)).observe($('downloads'), { attributeFilter: ['hidden'] });
 
 // ---------- Cập nhật ----------
 let newVersion = null;
@@ -902,6 +898,6 @@ $('brand').onclick = guard(async () => { const b = await api.boot(); S.recents =
   applyTheme(); setVolume(S.volume ?? 1); segSet('filter', 'all'); segSet('tMode', 'fast');
   renderLib();
   $('ver').textContent = `Phiên bản ${b.version}`;
-  if (b.initial) handleOpen(b.initial);
+  if (b.initial) handleOpen(b.initial); else if (S.tube) openTube(); // lần trước đang ở YouTube
   setTimeout(() => findUpdate(false), 3000);
 })();

@@ -15,7 +15,8 @@
     <div class="drag"></div>
     <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
     <button class="btn primary" id="upBtn" data-icon="download" hidden>Cập nhật</button>
-    <button class="btn quiet" id="libLink" data-icon="search" title="Tìm video YouTube hoặc mở link (Ctrl+L)">Tìm video, mở link</button>
+    <button class="btn quiet" id="libTube" data-icon="tv" title="Mở YouTube trong NView (Ctrl+Y)">YouTube</button>
+    <button class="btn quiet" id="libLink" data-icon="link" title="Xem hoặc tải video theo link (Ctrl+L)">Mở link</button>
     <button class="btn quiet" id="libMerge" data-icon="combine">Ghép video</button>
     <button class="ib" id="theme" data-icon="moon" title="Đổi giao diện sáng/tối"></button>
   </header>
@@ -26,7 +27,8 @@
     <div class="row">
       <button class="btn primary" id="homeFolder" data-icon="folder-open">Mở thư mục</button>
       <button class="btn" id="homeFiles" data-icon="image">Mở tệp</button>
-      <button class="btn" id="homeLink" data-icon="search">Tìm video, mở link</button>
+      <button class="btn" id="homeTube" data-icon="tv">YouTube</button>
+      <button class="btn" id="homeLink" data-icon="link">Mở link</button>
     </div>
     <div id="recents"></div>
     <p class="ver"><span id="ver"></span><button id="verCheck">Kiểm tra cập nhật</button></p>
@@ -59,6 +61,21 @@
       <button class="ib" id="selClear" data-icon="x" title="Bỏ chọn"></button>
     </div>
   </section>
+</main>
+
+<main id="tube" class="page" hidden>
+  <header class="bar">
+    <button class="ib" id="tBack" data-icon="house" title="Về trang đầu NView"></button>
+    <button class="ib" id="tPrev" data-icon="arrow-left" title="Lùi lại"></button>
+    <button class="ib" id="tNext" data-icon="arrow-right" title="Tới"></button>
+    <button class="ib" id="tReload" data-icon="rotate-cw" title="Tải lại trang"></button>
+    <div id="topics"></div>
+    <div class="drag"></div>
+    <button class="btn quiet dlt" data-icon="download" title="Video đang tải" hidden></button>
+    <button class="btn primary" id="ytSave" data-icon="download" title="Tải video đang xem về máy" hidden>Tải về</button>
+    <button class="ib" id="tWeb" data-icon="globe" title="Mở bằng trình duyệt"></button>
+  </header>
+  <div id="tubeMsg"><p></p><button class="btn" id="tRetry" hidden>Thử lại</button></div>
 </main>
 
 <main id="viewer" class="page dark" hidden>
@@ -179,9 +196,8 @@
 
 <dialog id="job"><h3 id="jTitle"></h3><progress id="jBar" max="1"></progress><p id="jText"></p><div class="row end" id="jBtns"></div></dialog>
 <dialog id="link"><form id="linkForm">
-  <h3>Tìm video hoặc mở link</h3>
-  <input id="linkUrl" type="text" placeholder="Gõ tên video, hoặc dán link YouTube, Facebook, TikTok..." aria-label="Tên video hoặc link" spellcheck="false" autocomplete="off">
-  <div id="found" hidden></div>
+  <h3>Mở video theo link</h3>
+  <input id="linkUrl" type="text" placeholder="Dán link, hoặc gõ tên để tìm trên YouTube" aria-label="Link hoặc tên video" spellcheck="false" autocomplete="off">
   <label>Chất lượng khi tải
     <select id="linkQ"><option value="1080">1080p</option><option value="best">Cao nhất có thể</option><option value="720">720p</option><option value="480">480p</option><option value="mp3">Chỉ lấy âm thanh (MP3)</option></select>
   </label>

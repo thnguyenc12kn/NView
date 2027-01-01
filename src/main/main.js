@@ -9,6 +9,7 @@ const media = require('./media');
 const links = require('./links');
 const subs = require('./subs');
 const update = require('./update');
+const tube = require('./tube');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 app.setPath('userData', process.env.N_DATA || path.join(app.getPath('appData'), 'NView'));
@@ -217,8 +218,6 @@ const api = {
   updatePage: () => shell.openExternal(update.PAGE),
   cancelJob: () => media.cancelJob(),
   cancelLink: () => links.cancelView(),
-  searchVideos: (q, n) => links.search(q, n, linkStatus),
-  videoPicture: (id) => links.picture(id),
   openLink: (url) => links.open(url, linkStatus),
   // Trả về ngay sau khi chọn nơi lưu; việc tải chạy ngầm và báo qua kênh "download"
   saveLink: async (url, quality, title) => {
@@ -242,6 +241,17 @@ const api = {
       (e) => { downloads.delete(d.id); console.error('saveLink', e.message); tell({ state: 'error', note: e.message }); });
     return d.id;
   },
+  tube: (what, arg) => tube.act(what, arg),
+  // Trả về chất lượng người dùng chọn cho video đang mở trong khung YouTube
+  tubeSave: async () => {
+    const v = await tube.current();
+    return v && new Promise((done) => {
+    const pick = (label, quality) => ({ label, click: () => done({ ...v, quality }) });
+    Menu.buildFromTemplate([pick('1080p', '1080'), pick('Cao nhất có thể', 'best'), pick('720p', '720'), pick('480p', '480'), { type: 'separator' }, pick('Chỉ lấy âm thanh (MP3)', 'mp3')])
+      .popup({ window: win, callback: () => setTimeout(() => done(null), 200) });
+    });
+  },
+  tubeBrowse: async () => { const v = await tube.current(); shell.openExternal(v ? v.url : 'https://www.youtube.com/'); },
   cancelDownload: (id) => links.cancelDownload(id),
   cacheLink: async (url) => {
     const out = await links.cache(url, path.join(app.getPath('userData'), 'xem-truoc'), linkStatus);
@@ -277,6 +287,7 @@ function createWindow() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  tube.init(win, (s) => { if (!win.isDestroyed()) win.webContents.send('tube', s); });
   win.loadFile(path.join(__dirname, '../ui/index.html'));
 }
 
@@ -293,7 +304,7 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = settings.theme;
   media.init({ packaged: app.isPackaged, resources: process.resourcesPath, root: app.getAppPath(), cache: path.join(app.getPath('userData'), 'xem-truoc') });
   if (app.isPackaged) update.cleanup(app.getAppPath());
-  links.init({ dir: path.join(app.getPath('userData'), 'cong-cu'), fetch: (u) => net.fetch(u) });
+  links.init({ dir: path.join(app.getPath('userData'), 'cong-cu'), fetch: (u) => net.fetch(u), cookies: tube.cookies });
   protocol.handle('media', serve);
   Menu.setApplicationMenu(null);
   createWindow();

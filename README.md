@@ -21,7 +21,7 @@ Khi có bản mới, NView hiện nút **Cập nhật**. Muốn gỡ thì vào *
 - **Phụ đề:** SRT, VTT, ASS và phụ đề có sẵn trong video.
 - **Cắt video:** cắt nhanh giữ nguyên chất lượng, hoặc cắt chính xác từng khung hình.
 - **Ghép video:** kéo để đổi thứ tự, ghép được các video khác cỡ và khác định dạng.
-- **Tìm video:** gõ tên để tìm trên YouTube, bấm vào là xem hoặc tải.
+- **YouTube trong ứng dụng:** lướt, tìm, xem như trên trang web và tải video đang xem về máy.
 - **Mở link:** xem hoặc tải video từ YouTube, Facebook, TikTok và nhiều trang khác. Tải chạy ngầm.
 
 Chỉ tải video của bạn hoặc video bạn được phép dùng.
@@ -30,7 +30,8 @@ Chỉ tải video của bạn hoặc video bạn được phép dùng.
 
 | Phím | Việc |
 | --- | --- |
-| Ctrl+O, Ctrl+L | Mở thư mục, tìm video hoặc mở link |
+| Ctrl+O, Ctrl+L | Mở thư mục, mở link |
+| Ctrl+Y | Mở YouTube |
 | Space | Phát hoặc dừng; ảnh tiếp theo |
 | ← → | Ảnh trước, ảnh sau; tua 5 giây khi xem video |
 | Page Up, Page Down | Tệp trước, tệp sau |
