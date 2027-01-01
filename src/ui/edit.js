@@ -157,7 +157,7 @@ for (const v of E.els) {
   paintHead();
 })();
 
-// Kéo hình trong khung để dời, bấm để phát hoặc dừng
+// Bấm hình để phát hoặc dừng. Chỉ dời hình được khi mở "Chỉnh thêm", tránh lỡ tay làm phải nén lại
 $('frame').onpointerdown = (e) => {
   const c = byId(E.id); if (!c || e.button) return;
   const W = $('frame').clientWidth, H = $('frame').clientHeight, from = { x: c.x, y: c.y };
@@ -165,7 +165,7 @@ $('frame').onpointerdown = (e) => {
   $('frame').setPointerCapture(e.pointerId);
   $('frame').onpointermove = (m) => {
     const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY;
-    if (!moved) { if (Math.hypot(dx, dy) < 4) return; moved = true; remember(); M.sel = c.id; renderSel2(); }
+    if (!moved) { if (!$('pMore').open || Math.hypot(dx, dy) < 4) return; moved = true; remember(); M.sel = c.id; renderSel2(); }
     c.x = from.x + dx / W; c.y = from.y + dy / H;
     if (Math.abs(c.x * W) < 6) c.x = 0; if (Math.abs(c.y * H) < 6) c.y = 0;
     keepInside(c); dress(now(), c);
@@ -220,12 +220,11 @@ function paintHead() {
   const l = $('tl'); if (E.playing && (x > l.scrollLeft + l.clientWidth - 30 || x < l.scrollLeft)) l.scrollLeft = x - 60;
 }
 function renderSel2() {
-  const c = byId(M.sel), i = M.clips.indexOf(c);
+  const c = byId(M.sel);
   $('tli').querySelectorAll('.clip').forEach((b) => b.classList.toggle('on', +b.dataset.id === M.sel));
-  for (const b of ['eDel', 'eDup']) $(b).disabled = !c;
+  $('eDel').disabled = !c;
   for (const b of ['eSplit', 'eHead', 'eTail', 'ePlay', 'eZoom']) $(b).disabled = !M.clips.length;
-  $('eLeft').disabled = i < 1; $('eRight').disabled = !c || i === M.clips.length - 1;
-  $('eUndo').disabled = !M.undo.length; $('eRedo').disabled = !M.redo.length;
+  $('eUndo').disabled = !M.undo.length;
 }
 const timeAt = (e) => clamp((e.clientX - $('tli').getBoundingClientRect().left - PAD) / M.pps, 0, total());
 function nudgeScroll(e) { const r = $('tl').getBoundingClientRect(); if (e.clientX > r.right - 30) $('tl').scrollLeft += 14; else if (e.clientX < r.left + 30) $('tl').scrollLeft -= 14; }
@@ -297,7 +296,7 @@ function copyClip() { const c = byId(M.sel); if (!c) return; setPlaying(false); 
 function moveClip(d) { const c = byId(M.sel), i = M.clips.indexOf(c), j = i + d; if (!c || !M.clips[j]) return; setPlaying(false); remember(); [M.clips[i], M.clips[j]] = [M.clips[j], M.clips[i]]; changed(); seekTo(offOf(c)); }
 function undo() { setPlaying(false); restore(M.undo, M.redo); }
 function redo() { setPlaying(false); restore(M.redo, M.undo); }
-for (const [id, fn] of Object.entries({ eUndo: undo, eRedo: redo, eSplit: split, eHead: dropBefore, eTail: dropAfter, eDel: removeClip, eDup: copyClip, eLeft: () => moveClip(-1), eRight: () => moveClip(1), ePlay: () => setPlaying(!E.playing) })) $(id).onclick = fn;
+for (const [id, fn] of Object.entries({ eUndo: undo, eSplit: split, eHead: dropBefore, eTail: dropAfter, eDel: removeClip, ePlay: () => setPlaying(!E.playing) })) $(id).onclick = fn;
 $('eZoom').oninput = (e) => zoomLine(+e.target.value);
 
 // ---------- Bảng bên phải ----------
@@ -339,14 +338,19 @@ for (const [id, w] of [['pIn', 'start'], ['pOut', 'end']]) {
 const payload = () => M.clips.map(({ item, start, end, speed, vol, rot, flip, zoom, x, y }) => ({ path: item.path, start, end, speed, vol, rot, flip, zoom, x, y }));
 async function hint() {
   const id = (hint.id = (hint.id || 0) + 1);
-  let t = '';
-  if (M.clips.length) t = !$('mSize').value && await api.canJoinFast(payload()).catch(() => false) ? 'Lưu rất nhanh, giữ nguyên chất lượng.' : 'Video gốc không bị thay đổi.';
-  if (id === hint.id) $('mHint').textContent = t;
+  let t = '', keep = null;
+  if (M.clips.length) {
+    keep = !$('mSize').value && await api.losslessPlan(payload()).catch(() => null);
+    const off = keep && keep.drift > 0.05 ? ` Chỗ cắt có thể thừa tới ${keep.drift < 1 ? 'gần 1' : keep.drift.toFixed(1).replace('.', ',')} giây.` : '';
+    t = keep && !$('mExact').value ? `Không nén lại, lưu rất nhanh.${off}` : 'Nén lại ở chất lượng cao, lâu hơn một chút.';
+  }
+  if (id === hint.id) { $('mHint').textContent = t; $('mCut').hidden = !keep || keep.drift <= 0.05; }
 }
 let sizeWas = '';
 $('mSize').onfocus = () => { sizeWas = $('mSize').value; };
 $('mSize').onchange = () => { const v = $('mSize').value; $('mSize').value = sizeWas; remember(); $('mSize').value = sizeWas = v; M.clips.forEach(keepInside); $('mSize').blur(); changed(); };
-$('mGo').onclick = () => { setPlaying(false); runJob('Đang lưu video', () => api.join({ clips: payload(), size: $('mSize').value ? $('mSize').value.split('x').map(Number) : null })); };
+$('mGo').onclick = () => { setPlaying(false); runJob('Đang lưu video', () => api.join({ clips: payload(), size: $('mSize').value ? $('mSize').value.split('x').map(Number) : null, exact: !!$('mExact').value })); };
+$('mExact').onchange = () => { $('mExact').blur(); hint(); };
 $('mAdd').onclick = $('mAdd2').onclick = guard(async () => { const n = await addClips(await api.pickVideos()); if (n.length) seekTo(offOf(n[0])); });
 $('mClear').onclick = () => { remember(); M.clips = []; M.sel = null; changed(); seekTo(0); toast('Đã xoá hết. Bấm Hoàn tác nếu muốn lấy lại'); };
 $('libMerge').onclick = openMerge;

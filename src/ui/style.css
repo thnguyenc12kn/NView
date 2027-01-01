@@ -153,7 +153,7 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height:
 #eEmpty { display: grid; gap: 16px; justify-items: center; color: var(--dim); }
 .mwrap aside { border-left: 1px solid var(--line); padding: 2px 18px 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .mwrap aside h2 { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#pClip, #pOutBox { display: grid; gap: 8px; } #pClip { min-width: 0; } #pNone { color: var(--dim); } #pOutBox { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; }
+#pClip, #pOutBox { display: grid; gap: 8px; } #pClip { min-width: 0; } #pMore summary { cursor: pointer; color: var(--dim); padding: 4px 0; } #pMore[open] { display: grid; gap: 8px; } #pMore p { color: var(--dim); font-size: 13px; } #pNone { color: var(--dim); } #pOutBox { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; }
 .mwrap aside label { display: grid; gap: 4px; color: var(--dim); min-width: 0; } .mwrap aside label span { display: flex; justify-content: space-between; } .mwrap output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .mwrap aside select, .mwrap aside input { color: var(--ink); width: 100%; } .mwrap aside input[type=range]:disabled { opacity: .4; }
 .mwrap aside input:not([type=range]) { height: 32px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); padding: 0 8px; font-variant-numeric: tabular-nums; user-select: text; }

@@ -194,7 +194,7 @@ const api = {
     const out = await askSave(path.dirname(o.path), `${path.parse(o.path).name} - đã cắt`, media.trimExt(o.path, o.exact), 'Video');
     return out ? runJob((cb) => media.trim({ ...o, out }, cb)) : { cancelled: true };
   },
-  canJoinFast: (clips) => media.canJoinFast(clips),
+  losslessPlan: async (clips) => { const r = await media.losslessPlan(clips); return r && { drift: r.drift }; },
   join: async (o) => {
     const out = await askSave(path.dirname(o.clips[0].path), `${path.parse(o.clips[0].path).name} - đã chỉnh`, 'mp4', 'Video MP4');
     return out ? runJob((cb) => media.join({ ...o, out }, cb)) : { cancelled: true };

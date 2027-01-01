@@ -174,19 +174,22 @@
   </header>
   <div class="mwrap">
     <section id="estage">
-      <div id="frame" title="Kéo để dời hình, bấm để phát hoặc dừng" hidden><video id="ev1" preload="auto"></video><video id="ev2" preload="auto"></video><div id="eBusy" hidden>Đang mở</div></div>
+      <div id="frame" hidden><video id="ev1" preload="auto"></video><video id="ev2" preload="auto"></video><div id="eBusy" hidden>Đang mở</div></div>
       <div id="eEmpty"><p>Kéo video vào đây, hoặc chọn từ máy.</p><button class="btn primary" id="mAdd2" data-icon="plus">Thêm video</button></div>
     </section>
     <aside>
       <p id="pNone" hidden>Bấm vào một đoạn trên dải để chỉnh.</p>
       <div id="pClip" hidden>
         <h2 id="pName"></h2>
-        <div class="two"><label>Lấy từ <input id="pIn" spellcheck="false"></label><label>Đến <input id="pOut" spellcheck="false"></label></div>
         <label>Tốc độ <select id="pSpeed"><option value="0.25">0,25× (rất chậm)</option><option value="0.5">0,5× (chậm)</option><option value="0.75">0,75×</option><option value="1">Bình thường</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2× (nhanh)</option><option value="4">4× (rất nhanh)</option></select></label>
         <label><span>Âm lượng <output id="pVolT"></output></span><input type="range" id="pVol" min="0" max="1" step="0.01"></label>
-        <label><span>Cỡ hình <output id="pZoomT"></output></span><input type="range" id="pZoom" min="0" max="1" step="0.005"></label>
-        <div class="two"><button class="btn" id="pFit" title="Thấy đủ hình, phần thừa là viền đen">Vừa khung</button><button class="btn" id="pFill" title="Phóng to cho hết viền đen">Lấp đầy</button></div>
         <div class="two"><button class="btn" id="pRot" data-icon="rotate-cw">Xoay</button><button class="btn" id="pFlip" data-icon="flip-vertical-2">Lật</button></div>
+        <details id="pMore"><summary>Chỉnh thêm</summary>
+          <label><span>Cỡ hình <output id="pZoomT"></output></span><input type="range" id="pZoom" min="0" max="1" step="0.005"></label>
+          <div class="two"><button class="btn" id="pFit" title="Thấy đủ hình, phần thừa là viền đen">Vừa khung</button><button class="btn" id="pFill" title="Phóng to cho hết viền đen">Lấp đầy</button></div>
+          <p>Kéo thẳng trên hình để dời.</p>
+          <div class="two"><label>Lấy từ <input id="pIn" spellcheck="false"></label><label>Đến <input id="pOut" spellcheck="false"></label></div>
+        </details>
         <button class="btn quiet wide" id="pReset">Trả đoạn về ban đầu</button>
       </div>
       <div id="pOutBox">
@@ -197,6 +200,7 @@
             <option value="1080x1920">Dọc 1080p (TikTok, Reels)</option><option value="1080x1080">Vuông 1080</option>
           </select>
         </label>
+        <label id="mCut">Chỗ cắt <select id="mExact"><option value="">Giữ nguyên chất lượng gốc</option><option value="1">Đúng từng khung hình</option></select></label>
         <dl><dt>Tổng thời lượng</dt><dd id="mTotal">0:00</dd></dl>
         <button class="btn primary wide" id="mGo" data-icon="save" title="Lưu thành video mới (Ctrl+S)">Lưu video</button>
         <p id="mHint"></p>
@@ -205,17 +209,11 @@
   </div>
   <footer id="eline">
     <div class="tools">
-      <button class="ib" id="eUndo" data-icon="undo-2" title="Hoàn tác (Ctrl+Z)"></button>
-      <button class="ib" id="eRedo" data-icon="redo-2" title="Làm lại (Ctrl+Y)"></button>
-      <i></i>
       <button class="btn quiet" id="eSplit" data-icon="scissors" title="Cắt đôi tại vạch đỏ (S)">Cắt đôi</button>
-      <button class="ib" id="eHead" data-icon="arrow-left-to-line" title="Bỏ phần bên trái vạch đỏ (I)"></button>
-      <button class="ib" id="eTail" data-icon="arrow-right-to-line" title="Bỏ phần bên phải vạch đỏ (O)"></button>
-      <button class="ib" id="eDel" data-icon="trash-2" title="Xoá đoạn đang chọn (Delete)"></button>
-      <button class="ib" id="eDup" data-icon="copy-plus" title="Nhân đôi đoạn đang chọn (Ctrl+D)"></button>
-      <i></i>
-      <button class="ib" id="eLeft" data-icon="arrow-left" title="Chuyển đoạn sang trái (Ctrl+←)"></button>
-      <button class="ib" id="eRight" data-icon="arrow-right" title="Chuyển đoạn sang phải (Ctrl+→)"></button>
+      <button class="btn quiet" id="eHead" data-icon="arrow-left-to-line" title="Bỏ phần bên trái vạch đỏ (I)">Bỏ bên trái</button>
+      <button class="btn quiet" id="eTail" data-icon="arrow-right-to-line" title="Bỏ phần bên phải vạch đỏ (O)">Bỏ bên phải</button>
+      <button class="btn quiet" id="eDel" data-icon="trash-2" title="Xoá đoạn đang chọn (Delete)">Xoá đoạn</button>
+      <button class="btn quiet" id="eUndo" data-icon="undo-2" title="Hoàn tác (Ctrl+Z)">Hoàn tác</button>
       <div class="drag"></div>
       <button class="ib big" id="ePlay" data-icon="play" title="Phát / dừng (Space)"></button>
       <span class="time" id="eTime"></span>

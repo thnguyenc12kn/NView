@@ -42,7 +42,7 @@ let bad = 0;
     await p.mouse.move(b0.x + 60, b0.y + 34); await p.mouse.down(); await p.mouse.move(b2.x + 40, b0.y + 34, { steps: 8 }); await shot('c2-keo'); await p.mouse.move(b2.x + b2.width - 10, b0.y + 34, { steps: 4 }); await p.mouse.up();
     assert.deepEqual((await st()).n, [a[1], a[2], a[0]]); assert.equal((await st()).sel, 2);
     b2 = await box(2); b0 = await box(0); await drag(b2.x + 60, b2.y + 34, b0.x + 10 - b2.x - 60); assert.deepEqual((await st()).n, a);
-    await p.click('#eRight'); assert.deepEqual((await st()).n, [a[1], a[0], a[2]]); await p.keyboard.press('Control+ArrowLeft'); assert.deepEqual((await st()).n, a);
+    await p.keyboard.press('Control+ArrowRight'); assert.deepEqual((await st()).n, [a[1], a[0], a[2]]); await p.keyboard.press('Control+ArrowLeft'); assert.deepEqual((await st()).n, a);
   });
   await t('cắt đôi, bỏ phần trước/sau, xoá, nhân đôi, hoàn tác', async () => {
     await p.evaluate(() => seekTo(2)); const a = await st();
@@ -66,7 +66,7 @@ let bad = 0;
     await p.evaluate(() => { M.clips.forEach((c) => { c.start = 1; c.end = 3; }); changed(); seekTo(1); }); await p.selectOption('#mSize', '1280x720'); await settled();
     const pick = async (i) => { const b = await box(i); await p.mouse.click(b.x + b.width / 2, b.y + 34); };
     await pick(0); await p.click('#pRot'); await p.click('#pFlip');
-    const f = await p.locator('#frame').boundingBox(); await pick(1); await p.click('#pFill'); await settled(); await drag(f.x + 300, f.y + 200, 60, -50);
+    const f = await p.locator('#frame').boundingBox(); await pick(1); await settled(); await drag(f.x + 300, f.y + 200, 60, -50); assert.equal(await p.evaluate(() => M.clips[1].x), 0, 'lỡ tay không dời hình'); await p.evaluate(() => setPlaying(false)); await pick(1); await p.click('#pMore summary'); await p.click('#pFill'); await settled(); await drag(f.x + 300, f.y + 200, 60, -50);
     await pick(2); await p.evaluate(() => { $('pZoom').value = 0.3; $('pZoom').oninput({ target: $('pZoom') }); $('pZoom').onchange({ target: $('pZoom') }); }); await settled(); await drag(f.x + f.width / 2, f.y + f.height / 2, 200, 120);
     const c2 = await p.evaluate(() => [M.clips[1].x, M.clips[1].y, M.clips[2].x, M.clips[2].zoom]); near(c2[0], 60 / f.width, 0.01); near(c2[1], -50 / f.height, 0.01); near(c2[2], 200 / f.width, 0.01); assert(c2[3] < 0.7);
     await pick(3); await p.selectOption('#pSpeed', '2'); await p.evaluate(() => { $('pVol').value = 0; $('pVol').oninput({ target: $('pVol') }); $('pVol').onchange({ target: $('pVol') }); });
@@ -80,6 +80,19 @@ let bad = 0;
     }
     const loud = (a, d) => { const b = ff(['-ss', String(a), '-t', String(d), '-i', out, '-f', 's16le', '-ac', '1', 'pipe:1']); let m = 0; for (let i = 0; i + 1 < b.length; i += 2) m = Math.max(m, Math.abs(b.readInt16LE(i))); return m; };
     assert(loud(0.3, 1) > 500, 'đoạn đầu phải có tiếng'); assert(loud(6.2, 0.6) < 50, 'đoạn tắt tiếng');
+  });
+  await t('chỉ cắt ghép thì chép thẳng hình gốc, không nén lại', async () => {
+    const giu = await p.evaluate(() => JSON.stringify(M.clips.map((c) => ({ ...c })))); const a = await st();
+    await p.evaluate(() => { globalThis.cu = snap(); }); await clear(); await load('Phim 1.mp4');
+    await p.evaluate(() => { seekTo(5); split(); seekTo(8.5); split(); M.sel = M.clips[1].id; removeClip(); }); // bỏ đoạn 5-8,5
+    await wait(() => /Không nén lại.*thừa/.test($('mHint').textContent) && !$('mCut').hidden); console.log('      ', await p.textContent('#mHint')); await shot('c5-gon');
+    const src = path.join(dir, 'Phim 1.mp4'), plan = await media.losslessPlan([{ path: src, start: 0, end: 5 }, { path: src, start: 8.5, end: 12 }]), out = await save('goc.mp4'), info = await media.probe(out);
+    const a1 = plan.clips[0].end; near(info.duration, a1 + 12 - plan.clips[1].start, 0.06, 'thời lượng'); assert(plan.drift > 0.4 && a1 - 5 < 0.15);
+    const grab = (f, s) => ff(['-ss', String(s), '-i', f, '-frames:v', '1', '-f', 'rawvideo', 'pipe:1']); // giống từng bit
+    assert(grab(src, 2).equals(grab(out, 2)), 'hình phải giống hệt gốc'); const k = plan.clips[1].start, x = 1.5; let hit = false; for (const d of [-0.05, -0.033, -0.017, 0, 0.017, 0.033, 0.05]) hit ||= grab(src, k + x).equals(grab(out, a1 + x + d)); assert(hit, 'đoạn sau phải giống hệt gốc');
+    assert.equal(ff(['-xerror', '-i', out, '-f', 'null', '-']).length, 0); assert(!fs.readdirSync(tmp).some((f) => f.startsWith('~')), 'còn tệp tạm');
+    await p.selectOption('#mExact', '1'); near((await media.probe(await save('dung.mp4'))).duration, 8.5, 0.08, 'đúng khung hình'); await p.selectOption('#mExact', '');
+    await p.evaluate(() => { M.clips = cu.clips; M.sel = cu.sel; $('mSize').value = cu.size; changed(); seekTo(0); }); assert.deepEqual((await st()).s, a.s); assert(giu);
   });
   await t('đóng mở lại vẫn còn bản đang chỉnh', async () => {
     const a = await st(); await p.waitForTimeout(600); await app.close(); app = await run(); await ready(); await wait(() => M.clips.length === 4); const b = await st(); assert.deepEqual(b.s, a.s); near(b.total, a.total, 0.01);

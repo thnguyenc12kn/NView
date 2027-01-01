@@ -30,10 +30,19 @@ const clip = async (n, a, b) => { const i = await m.probe(s(n)); return { path: 
     assert(r.duration > 2.5 && r.duration < 8, f + ' ' + r.duration); assert.equal(streams(out).length, 2, f); } });
   await t('cắt chính xác', async () => { let p = 0; for (const f of ['Phim 1.mp4', 'Phim avi.avi', 'HDR hevc.mov']) { const out = path.join(tmp, 'cx.mp4'); const r = await m.trim({ path: s(f), start: 1.234, end: 4.234, exact: true, out }, (v) => { p = v; }); near(r.duration, 3, 0.07, f); } assert(p > 0); });
   await t('không ghi đè video gốc', () => assert.rejects(m.trim({ path: s('Phim 1.mp4'), start: 0, end: 1, out: s('Phim 1.mp4') }), /gốc/));
-  await t('ghép nối thẳng', async () => { const c = [await clip('Phim 1.mp4'), await clip('Phim 2.mp4')]; assert(await m.canJoinFast(c)); const r = await m.join({ clips: c, out: path.join(tmp, 'g1.mp4') }, () => {}); near(r.duration, 20, 0.15, 'dài'); });
+  await t('cắt rồi nối không nén lại: hình và tiếng liền mạch (mp4, mkv)', async () => {
+    const env = m.bins().env, go = (b, a) => require('child_process').spawnSync(m.bins()[b], ['-v', 'error', ...a], { env }), mkv = path.join(tmp, 'x.mkv'); go('ffmpeg', ['-y', '-i', path.join(dir, 'Phim 1.mp4'), '-c', 'copy', mkv]);
+    for (const p of [path.join(dir, 'Phim 1.mp4'), mkv]) {
+      const out = path.join(tmp, 'noi.mp4'), clips = [{ path: p, start: 0, end: 2.7 }, { path: p, start: 2.7, end: 5 }, { path: p, start: 8.5, end: 10.2 }, { path: p, start: 0, end: 12 }], plan = await m.losslessPlan(clips);
+      assert.equal(plan.clips.length, 3, 'đoạn liền nhau phải gộp'); await m.join({ clips, out }, () => {});
+      near((await m.probe(out)).duration, plan.clips.reduce((s, c) => s + c.end - c.start, 0), 0.08, 'dài');
+      for (const s of ['V:0', 'a:0']) { const x = String(go('ffprobe', ['-select_streams', s, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', out]).stdout).trim().split('\n').map(parseFloat).sort((a, b) => a - b); for (let i = 1; i < x.length; i++) assert(x[i] - x[i - 1] < 0.066, `${s} hở ở ${x[i - 1]} -> ${x[i]}`); }
+    }
+  });
+  await t('ghép nối thẳng', async () => { const c = [await clip('Phim 1.mp4'), await clip('Phim 2.mp4')]; assert(await m.losslessPlan(c)); const r = await m.join({ clips: c, out: path.join(tmp, 'g1.mp4') }, () => {}); near(r.duration, 20, 0.15, 'dài'); });
   await t('ghép hỗn hợp khác cỡ, có clip không tiếng, HDR', async () => {
     const c = [await clip('Phim avi.avi', 1, 4), await clip('Dọc không tiếng.mp4', 0, 3), await clip('HDR hevc.mov', 1, 3), await clip('Quay điện thoại.mp4', 2, 4)];
-    assert(!(await m.canJoinFast(c))); const out = path.join(tmp, "g'2.mp4"); const r = await m.join({ clips: c, out }, () => {}); near(r.duration, 10, 0.1, 'dài');
+    assert(!(await m.losslessPlan(c))); const out = path.join(tmp, "g'2.mp4"); const r = await m.join({ clips: c, out }, () => {}); near(r.duration, 10, 0.1, 'dài');
     const st = streams(out); assert.equal(st[0].width, 1280); near(+st[0].duration, +st[1].duration, 0.1, 'hình/tiếng'); assert(vol(out, '1') > -40); assert(vol(out, '4') < -70); assert(vol(out, '8.5') > -40); });
   await t('ghép toàn clip không tiếng, đổi cỡ', async () => { const c = [await clip('Dọc không tiếng.mp4', 0, 2), await clip('Dọc không tiếng.mp4', 3, 5)]; const out = path.join(tmp, 'g3.mp4'); await m.join({ clips: c, size: [1080, 1080], out }, () => {}); assert.equal(streams(out).length, 1); });
   await t('huỷ thì không để lại tệp', async () => { const before = fs.readdirSync(tmp).length; const j = m.trim({ path: s('Phim 1.mp4'), start: 0, end: 12, exact: true, out: path.join(tmp, 'huy.mp4') }, () => {}); setTimeout(() => m.cancelJob(), 150); assert((await j).cancelled); assert.equal(fs.readdirSync(tmp).length, before); });

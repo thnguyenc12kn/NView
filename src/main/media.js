@@ -132,6 +132,7 @@ async function readProbe(p) {
     vcodec: v.codec_name, acodec: a?.codec_name || null, hasAudio: !!a,
     hdr: ['smpte2084', 'arib-std-b67'].includes(v.color_transfer),
     bitrate: Number(j.format.bit_rate) || 0,
+    t0: Number(j.format.start_time) || 0,
     direct: box && vok && aok,
     subs: j.streams.filter((s) => s.codec_type === 'subtitle').map((s) => ({ index: s.index, codec: s.codec_name, lang: s.tags?.language, title: s.tags?.title })),
     // Hai clip cùng chữ ký thì nối thẳng được, không cần mã hoá lại.
@@ -357,6 +358,7 @@ async function withJob(fn) {
 }
 
 const X264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p'];
+const FINE = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-pix_fmt', 'yuv420p']; // nhìn như gốc
 const AAC = ['-c:a', 'aac', '-b:a', '192k'];
 const COPY_EXT = set('mp4 m4v mov mkv webm avi wmv flv ts mts m2ts mpg mpeg 3gp ogv');
 const trimExt = (p, exact) => (exact ? 'mp4' : COPY_EXT.has(extOf(p)) ? extOf(p) : 'mkv');
@@ -387,27 +389,92 @@ function framing(c, info, W, H) {
 }
 const tempo = (s) => (s === 1 ? '' : s < 0.5 ? `atempo=0.5,atempo=${s / 0.5},` : `atempo=${s},`);
 
-async function canJoinFast(clips) {
-  if (!clips.every(plain)) return false;
-  const infos = await Promise.all(clips.map((c) => probe(c.path)));
-  const whole = clips.every((c, i) => c.start < 0.05 && c.end > infos[i].duration - 0.05);
-  return whole && infos.every((i) => i.signature === infos[0].signature) && ['h264', 'hevc', 'av1', 'vp9'].includes(infos[0].vcodec)
-    && [null, 'aac', 'mp3', 'opus'].includes(infos[0].acodec);
+// Các đoạn liền nhau của cùng một tệp (vừa cắt đôi rồi để nguyên) gộp lại thành một
+function merged(clips) {
+  const out = [];
+  for (const c of clips) {
+    const p = out.at(-1);
+    if (p && p.path === c.path && Math.abs(p.end - c.start) < 0.02 && ['speed', 'vol', 'rot', 'flip', 'zoom', 'x', 'y'].every((k) => p[k] === c[k])) p.end = c.end; else out.push({ ...c });
+  }
+  return out;
+}
+// Chép thẳng hình gốc chỉ bắt đầu được ở khung chính, nên lùi về khung chính gần nhất phía trước
+async function keyBefore(p, t, info) {
+  const { out } = await run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-read_intervals', `${(t + info.t0).toFixed(3)}%+#1`, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', src(p)]);
+  const k = parseFloat(out) - info.t0;
+  return Number.isFinite(k) && k <= t + 0.05 ? Math.max(0, k) : null;
+}
+// Khung hình được lưu không theo thứ tự hiện, nên chỉ dừng ở chỗ mọi khung phía trước đã trọn vẹn.
+// Trả về end: lúc dừng, stop: mốc giải mã của khung đầu tiên bị bỏ (null là lấy tới hết tệp).
+async function cleanEnd(p, t, info) {
+  const { out } = await run('ffprobe', ['-v', 'error', '-select_streams', 'V:0', '-read_intervals', `${(t + info.t0).toFixed(3)}%+2`, '-show_entries', 'packet=pts_time,dts_time', '-of', 'csv=p=0', src(p)]);
+  const list = String(out).trim().split('\n').map((l) => l.split(',').map((n) => parseFloat(n) - info.t0));
+  if (!list.length || list.some(([pts]) => !Number.isFinite(pts))) return null;
+  const rest = []; let min = Infinity;
+  for (let i = list.length - 1; i >= 0; i--) rest[i] = min = Math.min(min, list[i][0]);
+  let max = -Infinity;
+  for (const [i, [pts, dts]] of list.entries()) {
+    if (rest[i] > max && rest[i] > t - 0.01) return Number.isFinite(dts) ? { end: rest[i], stop: dts } : null;
+    max = Math.max(max, pts);
+  }
+  return { end: info.duration, stop: null };
+}
+// Giữ nguyên chất lượng gốc được không? Trả về các đoạn đã khớp khung chính và độ lệch lớn nhất, hoặc null.
+async function losslessPlan(list) {
+  if (!list.every(plain)) return null;
+  const clips = merged(list), infos = await Promise.all(clips.map((c) => probe(c.path)));
+  if (!infos.every((i) => i.signature === infos[0].signature) || !['h264', 'hevc', 'av1', 'vp9'].includes(infos[0].vcodec) || ![null, 'aac', 'mp3', 'opus'].includes(infos[0].acodec)) return null;
+  let drift = 0;
+  for (const [i, c] of clips.entries()) {
+    c.whole = c.start < 0.05 && c.end > infos[i].duration - 0.05;
+    if (!c.whole && !/^(mp4|m4v|mov|qt|mkv|webm)$/.test(extOf(c.path))) return null; // định dạng khác không tua chính xác được
+    if (c.end <= infos[i].duration - 0.05) {
+      const e = await cleanEnd(c.path, c.end, infos[i]);
+      if (!e) return null;
+      drift = Math.max(drift, e.end - c.end); c.end = e.end; c.stop = e.stop;
+    }
+    if (c.start < 0.05) { c.start = 0; continue; }
+    const k = await keyBefore(c.path, c.start, infos[i]);
+    if (k === null) return null;
+    drift = Math.max(drift, c.start - k); c.start = k;
+  }
+  return { clips, drift };
+}
+async function joinLossless(clips, out, onProgress) {
+  const total = clips.reduce((s, c) => s + c.end - c.start, 0), tag = crypto.randomBytes(4).toString('hex'), temps = [];
+  const list = path.join(cacheDir, `join-${tag}.txt`), copy = ['-map', '0:V:0', '-map', '0:a:0?', '-sn', '-dn', '-c', 'copy', '-avoid_negative_ts', 'make_zero'];
+  const cut = (c) => {
+    const ss = c.start ? c.start + 0.002 : 0, drop = [ss && `lt(pts*tb,${(c.start - ss - 0.004).toFixed(4)})`, c.stop != null && `gte(dts*tb,${(c.stop - ss - 0.004).toFixed(4)})`].filter(Boolean);
+    return [...(ss ? ['-ss', ss.toFixed(3)] : []), '-i', src(c.path), '-t', (c.end - c.start).toFixed(3), ...copy, ...(drop.length ? ['-bsf:v', `noise=drop='${drop.join('+')}'`] : []),
+      // Tiếng lấy đúng khoảng của hình, nếu không chỗ nối sẽ khựng
+      ...(ss ? ['-bsf:a', `noise=drop='lt(pts*tb,${(c.start - ss - 0.012).toFixed(4)})'`] : [])];
+  };
+  try {
+    if (clips.length === 1) return await encode([...cut(clips[0]), '-movflags', '+faststart'], out, total, onProgress);
+    let done = 0;
+    for (const [i, c] of clips.entries()) {
+      if (clips.every((x) => x.whole)) { temps.push(null); continue; } // cùng loại tệp thì nối thẳng
+      const f = path.join(path.dirname(out), `~nview-${tag}-${i}.mp4`); temps.push(f);
+      await encode(cut(c), f, c.end - c.start, (v) => onProgress((done + v * (c.end - c.start)) / total / 2));
+      done += c.end - c.start;
+    }
+    await fsp.writeFile(list, clips.map((c, i) => `file '${(temps[i] || c.path).replace(/'/g, "'\\''")}'${temps[i] ? `\nduration ${(c.end - c.start).toFixed(4)}` : ''}`).join('\n'));
+    return await encode(['-f', 'concat', '-safe', '0', '-i', src(list), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart'], out, total, (v) => onProgress(0.5 + v / 2));
+  } finally { for (const f of [list, ...temps]) if (f) await fsp.rm(f, { force: true }).catch(() => {}); }
 }
 
-function join({ clips, size, out }, onProgress) {
+function join({ clips, size, exact, out }, onProgress) {
   return withJob(async () => {
     if (clips.some((c) => same(c.path, out))) throw new Error('Không thể ghi đè lên video gốc. Hãy chọn tên khác.');
+    const keep = !size && !exact && await losslessPlan(clips);
+    if (keep) return joinLossless(keep.clips, out, onProgress);
+    clips = merged(clips);
     const infos = await Promise.all(clips.map((c) => probe(c.path)));
     const total = clips.reduce((s, c) => s + (c.end - c.start) / (c.speed || 1), 0);
     const list = path.join(cacheDir, `join-${crypto.randomBytes(4).toString('hex')}.txt`);
     try {
-      if (!size && await canJoinFast(clips)) {
-        await fsp.writeFile(list, clips.map((c) => `file '${c.path.replace(/'/g, "'\\''")}'`).join('\n'));
-        return await encode(['-f', 'concat', '-safe', '0', '-i', src(list), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart'], out, total, onProgress);
-      }
       const [W, H] = (size || (clips[0].rot % 180 ? [infos[0].height, infos[0].width] : [infos[0].width, infos[0].height])).map(even);
-      const fps = Math.min(60, Math.max(...infos.map((i) => i.fps)));
+      const fps = Math.min(120, Math.max(...infos.map((i) => i.fps)));
       const audio = infos.some((i) => i.hasAudio);
       const f = [];
       clips.forEach((c, i) => {
@@ -422,7 +489,7 @@ function join({ clips, size, out }, onProgress) {
       f.push(clips.map((_, i) => `[v${i}]${audio ? `[a${i}]` : ''}`).join('') + `concat=n=${clips.length}:v=1:a=${audio ? 1 : 0}[v]${audio ? '[a]' : ''}`);
       await fsp.writeFile(list, f.join(';\n'));
       return await encode([...clips.flatMap((c) => ['-ss', c.start.toFixed(3), '-t', (c.end - c.start).toFixed(3), '-i', src(c.path)]),
-        '-/filter_complex', list, '-map', '[v]', ...(audio ? ['-map', '[a]', ...AAC] : []), ...X264, '-movflags', '+faststart'], out, total, onProgress);
+        '-/filter_complex', list, '-map', '[v]', ...(audio ? ['-map', '[a]', '-c:a', 'aac', '-b:a', '256k'] : []), ...FINE, '-movflags', '+faststart'], out, total, onProgress);
     } finally { await fsp.rm(list, { force: true }); }
   });
 }
@@ -434,5 +501,5 @@ async function imageMeta(p) {
   return m || {};
 }
 
-module.exports = { init, toVtt, bins: () => bin, liveFrom, remoteDuration, kindOf, extOf, probe, live, displayable, thumb, storeThumb, strip, snapshot, trim, trimExt, join, canJoinFast, cancelJob, jobRunning, imageMeta,
+module.exports = { init, toVtt, bins: () => bin, liveFrom, remoteDuration, kindOf, extOf, probe, live, displayable, thumb, storeThumb, strip, snapshot, trim, trimExt, join, losslessPlan, cancelJob, jobRunning, imageMeta,
   exts: { image: [...NATIVE_IMG, ...HEIC, ...RAW, ...CONV_IMG], video: [...VIDEO] }, largestJpeg };
