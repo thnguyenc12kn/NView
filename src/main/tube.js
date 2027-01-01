@@ -1,11 +1,11 @@
 'use strict';
 // YouTube nhúng trong cửa sổ NView: một khung trình duyệt riêng, không có quyền gì với máy.
-const { WebContentsView, session, shell } = require('electron');
+const { WebContentsView, dialog, session, shell } = require('electron');
 
 const HOME = 'https://www.youtube.com/';
 const FIRST = 'nhạc và video hay mới nhất';
 const BAR = 48, SIDE = 374;
-const INSIDE = /(^|\.)(youtube\.com|youtu\.be)$|^(accounts|consent|gds|myaccount)\.google\.com$|^accounts\.google\.com\.vn$/;
+const INSIDE = /(^|\.)(youtube\.com|youtu\.be)$|^consent\.google\.com$/;
 let win, tell, view = null, shown = false, full = false, side = false, atHome = false;
 
 const init = (w, fn) => {
@@ -16,8 +16,19 @@ const init = (w, fn) => {
   win.on('closed', () => { view?.webContents.close(); view = null; });
 };
 // /sorry/ là trang Google xác minh không phải robot
-const inside = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && (INSIDE.test(x.hostname) || (/^(www\.)?google\.com$/.test(x.hostname) && x.pathname.startsWith('/sorry/'))); } catch { return false; } };
-const outside = (u) => { if (/^https?:\/\//.test(u)) shell.openExternal(u); };
+const inside = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !isLogin(u) && (INSIDE.test(x.hostname) || (/^(www\.)?google\.com$/.test(x.hostname) && x.pathname.startsWith('/sorry/'))); } catch { return false; } };
+// Google không cho đăng nhập trong trình duyệt nhúng, nên mời mở bằng trình duyệt thật
+const isLogin = (u) => { try { return /^accounts\.(google\.[a-z.]+|youtube\.com)$/.test(new URL(u).hostname); } catch { return false; } };
+let asking = false;
+async function askLogin() {
+  if (asking) return;
+  asking = true;
+  const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Mở bằng trình duyệt', 'Xem tiếp, không đăng nhập'], defaultId: 0, cancelId: 1, noLink: true,
+    message: 'Google không cho đăng nhập YouTube trong NView', detail: 'Bạn vẫn tìm, xem và tải video mà không cần đăng nhập.\n\nMuốn dùng tài khoản thì mở YouTube bằng trình duyệt. Gặp video muốn tải, hãy sao chép link rồi dán vào NView bằng Ctrl+V.' }).catch(() => ({ response: 1 }));
+  asking = false;
+  if (response === 0) shell.openExternal(videoOf(view?.webContents.getURL()) || HOME);
+}
+const outside = (u) => { if (isLogin(u)) askLogin(); else if (/^https?:\/\//.test(u)) shell.openExternal(u); };
 const searchUrl = (q) => `${HOME}results?search_query=${encodeURIComponent(q)}`;
 
 function videoOf(url) {
@@ -99,10 +110,4 @@ function act(what, arg) {
   if (what === 'forward' && h.canGoForward()) h.goForward();
   if (what === 'reload') { if (c.getURL()) c.reload(); else go(HOME); }
 }
-// Cookie của tài khoản đang đăng nhập, dạng tệp mà yt-dlp đọc được. Chưa đăng nhập thì trả về null.
-async function cookies() {
-  const all = (await session.fromPartition('persist:youtube').cookies.get({})).filter((c) => /(^|\.)youtube\.com$/.test(c.domain));
-  if (!all.some((c) => c.name === 'SAPISID' || c.name === '__Secure-3PAPISID')) return null;
-  return ['# Netscape HTTP Cookie File', ...all.map((c) => [`${c.httpOnly ? '#HttpOnly_' : ''}${c.domain}`, c.domain.startsWith('.') ? 'TRUE' : 'FALSE', c.path, c.secure ? 'TRUE' : 'FALSE', Math.floor(c.expirationDate || 0), c.name, c.value].join('\t')), ''].join('\n');
-}
-module.exports = { init, act, current, cookies };
+module.exports = { init, act, current };

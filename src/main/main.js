@@ -304,7 +304,7 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = settings.theme;
   media.init({ packaged: app.isPackaged, resources: process.resourcesPath, root: app.getAppPath(), cache: path.join(app.getPath('userData'), 'xem-truoc') });
   if (app.isPackaged) update.cleanup(app.getAppPath());
-  links.init({ dir: path.join(app.getPath('userData'), 'cong-cu'), fetch: (u) => net.fetch(u), cookies: tube.cookies });
+  links.init({ dir: path.join(app.getPath('userData'), 'cong-cu'), fetch: (u) => net.fetch(u) });
   protocol.handle('media', serve);
   Menu.setApplicationMenu(null);
   createWindow();

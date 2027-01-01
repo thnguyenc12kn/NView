@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "electron": "45.8.2",
-  "sha256": "2ccd077d087b19d985b6ac03c85e86c0310d3263837829ca0dc10ee8f24e6ee5",
-  "notes": "YouTube ngay trong NView: lướt, tìm, xem, đăng nhập và tải video đang xem."
+  "sha256": "ed585b0cd1957309ad4b79617349626dd81d34f55603325bf35638fce0babb02",
+  "notes": "Bấm Đăng nhập không còn vào trang lỗi của Google: NView mời mở YouTube bằng trình duyệt."
 }

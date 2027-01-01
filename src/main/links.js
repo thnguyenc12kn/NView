@@ -7,7 +7,6 @@ const fs = require('fs');
 const fsp = fs.promises;
 const http = require('http');
 const https = require('https');
-const os = require('os');
 const path = require('path');
 const media = require('./media');
 const { langName } = require('./subs');
@@ -19,8 +18,8 @@ const DENO = 'https://github.com/denoland/deno/releases/latest/download/';
 const ytName = WIN ? 'yt-dlp.exe' : 'yt-dlp_linux';
 const denoZip = WIN ? 'deno-x86_64-pc-windows-msvc.zip' : 'deno-x86_64-unknown-linux-gnu.zip';
 
-let dir, get, account;
-const init = (o) => { dir = o.dir; get = o.fetch; account = o.cookies || (async () => null); };
+let dir, get;
+const init = (o) => { dir = o.dir; get = o.fetch; };
 const yt = () => path.join(dir, ytName);
 const deno = () => path.join(dir, WIN ? 'deno.exe' : 'deno');
 const exists = (p) => fsp.access(p).then(() => true, () => false);
@@ -75,10 +74,9 @@ const cancelDownload = (id) => stop(downloads.get(id));
 const cancelAll = () => { cancelView(); downloads.forEach(stop); };
 const running = () => downloads.size > 0;
 
-const LOGIN = /private|log ?in|sign in|cookies|members-only|registered users/i;
 function explain(err) {
   const e = err.toLowerCase();
-  if (LOGIN.test(e)) return 'Video này riêng tư hoặc cần đăng nhập nên không mở được.';
+  if (/private|log ?in|sign in|cookies|members-only|registered users/.test(e)) return 'Video này riêng tư hoặc cần đăng nhập nên không mở được.';
   if (/unsupported url/.test(e)) return 'Không tìm thấy video ở link này.';
   if (/drm/.test(e)) return 'Video này có khoá bản quyền (DRM) nên không mở được.';
   if (/not available in your country|geo/.test(e)) return 'Video này bị chặn ở khu vực của bạn.';
@@ -103,7 +101,7 @@ function run(args, task, onLine) {
     c.on('error', reject);
     c.on('close', (code) => {
       if (task.cancelled) reject(Object.assign(new Error('Đã huỷ'), { cancelled: true }));
-      else if (code) { console.error('yt-dlp:', err.trim().slice(-600)); log(`yt-dlp: ${err.trim().split('\n').pop()}`); reject(Object.assign(new Error(explain(err)), { login: LOGIN.test(err) })); } else resolve(Buffer.concat(out).toString('utf8'));
+      else if (code) { console.error('yt-dlp:', err.trim().slice(-600)); log(`yt-dlp: ${err.trim().split('\n').pop()}`); reject(new Error(explain(err))); } else resolve(Buffer.concat(out).toString('utf8'));
     });
   });
 }
@@ -285,30 +283,20 @@ function live(id, ss) {
 
 // ---------- Tải ----------
 const QUALITY = { best: 'res', 1080: 'res:1080', 720: 'res:720', 480: 'res:480' };
-// Chỉ dùng tài khoản YouTube khi video bắt buộc đăng nhập
 async function save(link, quality, out, status, onProgress, t) {
-  try { return await fetchTo(link, quality, out, status, onProgress, t); } catch (e) {
-    const jar = e.login && /^https:\/\/www\.youtube\.com\//.test(check(link)) && await account();
-    if (!jar || t.cancelled) throw e;
-    return fetchTo(link, quality, out, status, onProgress, t, jar);
-  }
-}
-async function fetchTo(link, quality, out, status, onProgress, t, jar) {
   const url = check(link);
   onProgress(0);
   await prepare(status);
   status('Đang đọc link');
   const work = path.join(path.dirname(out), `~nview-${crypto.randomBytes(4).toString('hex')}`);
   await fsp.mkdir(work);
-  const jarFile = path.join(os.tmpdir(), `nview-${crypto.randomBytes(8).toString('hex')}`);
   try {
-    if (jar) await fsp.writeFile(jarFile, jar, { mode: 0o600 });
     const kind = quality === 'mp3'
       ? ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
       : ['-f', 'bv*+ba/b', '-S', `${QUALITY[quality] || QUALITY[1080]},vcodec:h264,acodec:aac`, '--merge-output-format', 'mp4', '--remux-video', 'mp4'];
     let part = 0, last = 0;
     // YouTube chia sẵn thành nhiều phần để tải song song
-    await run([...kind, ...(jar ? ['--cookies', jarFile] : []), '-N', '8', '--extractor-args', 'youtube:formats=dashy', '--newline', '--progress', '--progress-template', 'download:NV %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.fragment_index)s %(progress.fragment_count)s',
+    await run([...kind, '-N', '8', '--extractor-args', 'youtube:formats=dashy', '--newline', '--progress', '--progress-template', 'download:NV %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.fragment_index)s %(progress.fragment_count)s',
       '-o', path.join(work, 'video.%(ext)s'), '--', url], t, (l) => {
       const m = /^NV (\d+) (\S+) (\S+) (\S+) (\S+)/.exec(l);
       if (!m) return;
@@ -328,7 +316,7 @@ async function fetchTo(link, quality, out, status, onProgress, t, jar) {
   } catch (e) {
     if (e.cancelled) return { cancelled: true };
     throw e;
-  } finally { await fsp.rm(jarFile, { force: true }).catch(() => {}); await fsp.rm(work, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {}); }
+  } finally { await fsp.rm(work, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {}); }
 }
 async function saveInBackground(id, link, quality, out, status, onProgress) {
   const t = {};
